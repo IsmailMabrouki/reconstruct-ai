@@ -52,7 +52,7 @@ Apply only after reviewing the complete plan and obtaining explicit approval:
 python scripts/reconstruct.py restore-cas --project . --snapshot SNAPSHOT_ID --apply
 ```
 
-Repeat `--file` to limit the restore. Every selected blob is hash-verified and every replacement is staged before the first project file is changed. Existing targets are backed up outside the project in a transaction directory. If a detected error occurs during replacement, the helper attempts rollback and records the outcome in `journal.json`. This is rollback-capable, sequential replacement—not crash-atomic multi-file filesystem commit. Keep the external store intact until you have verified the restored project and any needed backups.
+Repeat `--file` to limit the restore. Every selected blob is hash-verified and every replacement is staged before the first project file is changed. Existing targets are backed up outside the project in a transaction directory. If a detected error occurs during replacement, the helper attempts rollback and records the outcome in `journal.json`. This is rollback-capable, sequential replacement—not crash-atomic multi-file filesystem commit. There is not yet a user-invoked undo command; transaction backups are retained under the external store for manual recovery. Keep the external store intact until you have verified the restored project and any needed backups.
 
 ## Compare
 
