@@ -366,8 +366,10 @@ def undo_restore(project, store, transaction_id, apply=False):
         for item, dest, _ in staged:
             if not dest.is_file() or _hash(dest) != item["current_sha256"]:
                 raise RuntimeError(f"Target changed after undo preview: {item['path']}")
-            rollback = tx / "undo-rollback" / Path(*safe_relative(item["path"]).parts)
-            rollback.parent.mkdir(parents=True, exist_ok=True)
+            relative = safe_relative(item["path"])
+            rollback_parent = _store_path(tx, "undo-rollback", *relative.parts[:-1])
+            rollback_parent.mkdir(parents=True, exist_ok=True)
+            rollback = _store_path(tx, "undo-rollback", *relative.parts)
             shutil.copy2(dest, rollback)
             if _hash(rollback) != item["current_sha256"]:
                 raise RuntimeError(f"Could not safely stage undo rollback copy: {item['path']}")
@@ -389,7 +391,10 @@ def undo_restore(project, store, transaction_id, apply=False):
         errors = []
         for item, dest in reversed(applied):
             try:
-                rollback = rollback_copies[item["path"]]
+                relative = safe_relative(item["path"])
+                rollback = _store_path(tx, "undo-rollback", *relative.parts)
+                if _hash(rollback) != item["current_sha256"]:
+                    raise ValueError("Undo rollback copy is missing or corrupt.")
                 fd, temp_name = tempfile.mkstemp(prefix=f".{dest.name}.undo-rollback-", dir=str(dest.parent))
                 os.close(fd)
                 temp = Path(temp_name)
