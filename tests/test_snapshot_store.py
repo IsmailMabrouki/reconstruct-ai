@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.snapshot_store import create_snapshot, plan_restore, restore_snapshot
+from scripts.snapshot_store import create_snapshot, plan_restore, restore_snapshot, plan_undo_restore, undo_restore
 
 
 class SnapshotStoreTests(unittest.TestCase):
@@ -82,6 +82,46 @@ class SnapshotStoreTests(unittest.TestCase):
         (self.store / "blobs").symlink_to(outside, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "symlink component"):
             create_snapshot(self.project, self.store)
+
+
+    def test_restore_undo_restores_previous_files_and_removes_new_files(self):
+        snapshot = create_snapshot(self.project, self.store)
+        (self.project / "src" / "a.py").write_text("changed A\n", encoding="utf-8")
+        (self.project / "src" / "b.py").unlink()
+        applied = restore_snapshot(self.project, self.store, snapshot["snapshot_id"], apply=True)
+        transaction_id = applied["transaction_id"]
+        preview = undo_restore(self.project, self.store, transaction_id)
+        self.assertEqual(preview["mode"], "DRY_RUN_UNDO")
+        self.assertTrue((self.project / "src" / "a.py").read_text(encoding="utf-8") == "original A\n")
+        self.assertTrue((self.project / "src" / "b.py").read_text(encoding="utf-8") == "original B\n")
+        undone = undo_restore(self.project, self.store, transaction_id, apply=True)
+        self.assertEqual(undone["mode"], "UNDONE")
+        self.assertEqual((self.project / "src" / "a.py").read_text(encoding="utf-8"), "changed A\n")
+        self.assertFalse((self.project / "src" / "b.py").exists())
+        with self.assertRaisesRegex(ValueError, "already been undone"):
+            plan_undo_restore(self.project, self.store, transaction_id)
+
+    def test_undo_refuses_to_overwrite_edits_made_after_restore(self):
+        snapshot = create_snapshot(self.project, self.store)
+        (self.project / "src" / "a.py").write_text("changed A\n", encoding="utf-8")
+        applied = restore_snapshot(self.project, self.store, snapshot["snapshot_id"], apply=True)
+        (self.project / "src" / "a.py").write_text("new user edit after restore\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Target changed after restore"):
+            undo_restore(self.project, self.store, applied["transaction_id"], apply=True)
+        self.assertEqual((self.project / "src" / "a.py").read_text(encoding="utf-8"), "new user edit after restore\n")
+        self.assertEqual((self.project / "src" / "b.py").read_text(encoding="utf-8"), "original B\n")
+
+    def test_undo_rejects_missing_or_corrupt_pre_restore_backup(self):
+        snapshot = create_snapshot(self.project, self.store)
+        (self.project / "src" / "a.py").write_text("changed A\n", encoding="utf-8")
+        applied = restore_snapshot(self.project, self.store, snapshot["snapshot_id"], apply=True)
+        journal_path = Path(applied["transaction"]) / "journal.json"
+        journal = __import__("json").loads(journal_path.read_text(encoding="utf-8"))
+        backup = Path(applied["transaction"]) / journal["records"][0]["backup"]
+        backup.write_text("corrupt backup\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "backup is missing or corrupt"):
+            undo_restore(self.project, self.store, applied["transaction_id"], apply=True)
+        self.assertEqual((self.project / "src" / "a.py").read_text(encoding="utf-8"), "original A\n")
 
     def test_snapshot_store_must_be_external(self):
         with self.assertRaisesRegex(ValueError, "outside"):
