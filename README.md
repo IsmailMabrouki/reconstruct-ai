@@ -20,7 +20,8 @@ It prioritizes exact recovery from trustworthy history, isolates reconstruction 
 - Evidence-based reconstruction when original source is unavailable.
 - Integration repair across imports, interfaces, schemas, dependencies, and build configuration.
 - Focused and full validation with an evidence/provenance report.
-- Read-only Git recovery audit for path history, reflogs, and unreachable objects.\n- Unreachable Git blob inventory with historical path mapping and explicit exact-byte export to a new file outside the repository.
+- Read-only Git recovery audit for path history, reflogs, and unreachable objects.
+- Unreachable Git blob inventory with historical path mapping and explicit exact-byte export to a new file outside the repository.
 - Conservative helper for snapshots, comparisons, and single-file restore previews.
 
 ## Quick start
@@ -43,7 +44,13 @@ python scripts/reconstruct.py compare --project . --snapshot PATH_TO_SNAPSHOT
 # Audit Git history, reflogs, and unreachable objects without changing the repo
 python scripts/reconstruct.py git-audit --project . --file src/module.py
 
-# Inventory unreachable Git blobs and their historical paths\npython scripts/reconstruct.py git-recover --project .\n\n# Export one reviewed blob by full object ID to a new file outside the repo\npython scripts/reconstruct.py git-extract --project . --oid FULL_OBJECT_ID --output /safe/recovery/recovered-file\n\n# Preview a single-file restore (dry-run by default)
+# Inventory unreachable Git blobs and their historical paths
+python scripts/reconstruct.py git-recover --project .
+
+# Export one reviewed blob by full object ID to a new file outside the repo
+python scripts/reconstruct.py git-extract --project . --oid FULL_OBJECT_ID --output /safe/recovery/recovered-file
+
+# Preview a single-file restore (dry-run by default)
 python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py
 
 # Apply only after reviewing and approving the exact change
