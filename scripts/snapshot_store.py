@@ -27,6 +27,15 @@ def _target(root, relative):
         raise ValueError(f"Path escapes project root: {relative}")
     return cursor
 
+def _store_path(store, *parts):
+    cursor = store
+    for part in parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ValueError(f"Snapshot store contains a symlink component: {cursor}")
+    return cursor
+
+
 def _hash(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -35,8 +44,9 @@ def _hash(path):
     return digest.hexdigest()
 
 def _put_blob(store, source, digest):
-    blob = store / "blobs" / "sha256" / digest[:2] / digest
+    blob = _store_path(store, "blobs", "sha256", digest[:2], digest)
     blob.parent.mkdir(parents=True, exist_ok=True)
+    blob = _store_path(store, "blobs", "sha256", digest[:2], digest)
     if blob.exists():
         if not blob.is_file() or _hash(blob) != digest:
             raise ValueError(f"Existing content-addressed blob is corrupt: {blob}")
@@ -83,8 +93,9 @@ def create_snapshot(project, store, files=None):
             entries[relative] = {"sha256": digest, "mode": stat.S_IMODE(source.stat().st_mode), "size": source.stat().st_size}
     snapshot_id = "snapshot-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     manifest = {"format": FORMAT, "snapshot_id": snapshot_id, "created_at": datetime.now(timezone.utc).isoformat(), "project_root": str(project), "files": entries}
-    folder = store / "manifests"; folder.mkdir(parents=True, exist_ok=True)
-    destination = folder / (snapshot_id + ".json")
+    folder = _store_path(store, "manifests"); folder.mkdir(parents=True, exist_ok=True)
+    folder = _store_path(store, "manifests")
+    destination = _store_path(store, "manifests", snapshot_id + ".json")
     fd, temp_name = tempfile.mkstemp(prefix=".manifest-", dir=str(folder))
     temp = Path(temp_name)
     try:
@@ -98,13 +109,14 @@ def load_snapshot(store, snapshot_id):
     store = Path(store).expanduser().resolve()
     if not isinstance(snapshot_id, str) or not snapshot_id.startswith("snapshot-") or "/" in snapshot_id or "\\" in snapshot_id:
         raise ValueError("Invalid snapshot identifier.")
-    path = store / "manifests" / (snapshot_id + ".json")
+    path = _store_path(store, "manifests", snapshot_id + ".json")
     if path.is_symlink() or not path.is_file(): raise ValueError(f"Snapshot manifest not found: {snapshot_id}")
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("format") != FORMAT or data.get("snapshot_id") != snapshot_id or not isinstance(data.get("files"), dict):
         raise ValueError("Unsupported or invalid snapshot manifest.")
     for name, item in data["files"].items():
         safe_relative(name)
+        if not isinstance(item, dict): raise ValueError(f"Invalid manifest entry: {name}")
         digest, mode = item.get("sha256"), item.get("mode")
         if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest): raise ValueError(f"Invalid content hash: {name}")
         if not isinstance(mode, int) or mode < 0 or mode > 0o7777: raise ValueError(f"Invalid file mode: {name}")
@@ -122,7 +134,7 @@ def plan_restore(project, store, snapshot_id, files=None):
         if name not in manifest["files"]: raise ValueError(f"File is not present in snapshot: {name}")
         destination = _target(project, safe_relative(name))
         item = manifest["files"][name]
-        blob = store / "blobs" / "sha256" / item["sha256"][:2] / item["sha256"]
+        blob = _store_path(store, "blobs", "sha256", item["sha256"][:2], item["sha256"])
         if blob.is_symlink() or not blob.is_file() or _hash(blob) != item["sha256"]: raise ValueError(f"Snapshot blob is missing or corrupt: {name}")
         exists = destination.exists()
         if exists and not destination.is_file(): raise ValueError(f"Destination is not a regular file: {name}")
@@ -135,8 +147,9 @@ def restore_snapshot(project, store, snapshot_id, files=None, apply=False):
     if not apply: return {"mode": "DRY_RUN", **plan, "instruction": "Review every target. Apply only after explicit approval."}
     project, store = Path(project).expanduser().resolve(), Path(store).expanduser().resolve()
     manifest = load_snapshot(store, snapshot_id)
-    tx = store / "transactions" / ("restore-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
+    tx = _store_path(store, "transactions", "restore-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
     tx.mkdir(parents=True, exist_ok=False)
+    tx = _store_path(store, "transactions", tx.name)
     staged, backups, applied = [], {}, []
     try:
         for item in plan["files"]:
