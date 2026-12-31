@@ -94,10 +94,10 @@ If the request is vague, begin with Diagnose only and propose a plan.
 
 The dependency-free helper in `scripts/reconstruct.py` supports:
 - `inspect --project PATH`: read-only inventory and project markers.
-- `git-audit --project PATH [--file RELATIVE_PATH]`: read-only Git path history, reflog, and unreachable-object inventory.
+- `git-audit --project PATH [--file RELATIVE_PATH]`: read-only Git path history, reflog, and unreachable-object inventory.\n- `git-recover --project PATH [--max-bytes N]`: inventory unreachable blobs, sizes, and historical paths where an unreachable commit provides them.\n- `git-extract --project PATH --oid FULL_OBJECT_ID --output NEW_PATH`: explicitly export one exact blob to a new file outside the repository; refuses overwrite and non-blob objects.
 - `snapshot --project PATH [--output PARENT]`: filtered snapshot plus SHA-256 manifest.
 - `compare --project PATH --snapshot SNAPSHOT`: added, modified, and missing files.
 - `restore --project PATH --snapshot SNAPSHOT --file RELATIVE_PATH`: dry-run one-file restore.
 - Add `--apply` to restore only after review and explicit user approval; an existing destination is backed up first.
 
-Run from the repository root. See `references/helper-usage.md`. The Git audit only inventories candidate object IDs; inspect candidate contents separately with Git in an isolated recovery workspace. The helper does not perform filesystem forensics, reconstruct code, and cannot guarantee all secrets are detected.
+Run from the repository root. See `references/helper-usage.md`. Git recovery inventories unreachable blobs and can export one explicitly selected blob as exact bytes outside the repository. It does not modify refs or apply extracted content. A standalone dangling blob may have no filename. Review extracted content for secrets and safety. The helper does not perform filesystem forensics or infer missing code, and cannot guarantee all secrets are detected.
