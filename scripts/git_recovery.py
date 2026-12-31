@@ -78,8 +78,9 @@ def unreachable_objects(root: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> list[
         if oid in sizes:
             found[oid] = {"oid": oid, "type": kind, "size": sizes[oid], "paths": []}
 
-    # A dangling commit can identify exact historical filenames for its blobs.
-    missing_blob_ids: set[str] = set()
+    # Map paths only onto blobs fsck itself marked unreachable. A commit tree
+    # can also contain blobs shared with reachable history; those are not
+    # recovery candidates and must not be mislabeled as unreachable.
     for item in list(found.values()):
         if item["type"] != "commit":
             continue
@@ -91,30 +92,14 @@ def unreachable_objects(root: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> list[
             fields = metadata.decode("ascii", "replace").split()
             if not separator or len(fields) != 3 or fields[1] != "blob":
                 continue
-            blob_oid = fields[2].lower()
-            blob = found.get(blob_oid)
-            if blob is None:
-                blob = {"oid": blob_oid, "type": "blob", "size": None, "paths": []}
-                found[blob_oid] = blob
-                missing_blob_ids.add(blob_oid)
+            blob = found.get(fields[2].lower())
+            if blob is None or blob["type"] != "blob":
+                continue
             path = os.fsdecode(raw_path)
             if path not in blob["paths"]:
                 blob["paths"].append(path)
             if item["oid"] not in blob.setdefault("commits", []):
                 blob["commits"].append(item["oid"])
-
-    if missing_blob_ids:
-        checked = _git(
-            root, ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
-            input_data=("\n".join(sorted(missing_blob_ids)) + "\n").encode("ascii"),
-        )
-        for line in checked.splitlines():
-            fields = line.split()
-            if len(fields) == 3 and fields[1] == "blob":
-                try:
-                    found[fields[0].lower()]["size"] = int(fields[2])
-                except (ValueError, KeyError):
-                    continue
 
     candidates = []
     for item in found.values():
