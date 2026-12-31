@@ -1,6 +1,6 @@
 # Helper script usage
 
-The bundled `scripts/reconstruct.py` uses only the Python standard library.
+The bundled `scripts/reconstruct.py` uses only the Python standard library and supports Python 3.10+.
 
 ## Inspect
 
@@ -8,7 +8,7 @@ The bundled `scripts/reconstruct.py` uses only the Python standard library.
 python scripts/reconstruct.py inspect --project .
 ```
 
-Reports project markers, file counts, and Git status when Git is available. It does not print file contents.
+Reports project markers, eligible file counts, and Git status when Git is available. It does not print file contents or secret values.
 
 ## Snapshot
 
@@ -17,28 +17,34 @@ python scripts/reconstruct.py snapshot --project .
 python scripts/reconstruct.py snapshot --project . --output /safe/backup/location
 ```
 
-Snapshots contain file copies and a SHA-256 manifest. The helper skips symlinks, common generated/dependency folders, and common secret-bearing files (`.env*` except example/template files, private-key/certificate files, and common credentials JSON names). The default `.reconstruct` directory is excluded to avoid recursive snapshots.
+The default location is `.reconstruct/snapshots/` inside the project. For stronger separation, specify a snapshot parent outside the project. Each snapshot contains copied files and a SHA-256 manifest. Common generated/dependency folders, symlinks, common secret filenames, `.env*` files except example/template files, and common private-key/certificate suffixes are skipped.
+
+These exclusions are heuristic, not a complete secret scanner. Review snapshots before sharing; secrets may be embedded in ordinary source files or use unexpected filenames.
 
 ## Compare
 
 ```bash
-python scripts/reconstruct.py compare --project . --snapshot .reconstruct/snapshots/20261231T230000Z
+python scripts/reconstruct.py compare --project . --snapshot PATH_TO_SNAPSHOT
 ```
 
-Reports added, modified, and missing-from-project files relative to the snapshot.
+Reports files added, modified, or missing from the project relative to the snapshot.
 
 ## Restore one file
 
-Preview:
+Preview (no writes):
 
 ```bash
-python scripts/reconstruct.py restore --project . --snapshot PATH --file src/module.py
+python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py
 ```
 
-Apply only after reviewing and approving:
+Apply only after reviewing the preview and obtaining explicit approval:
 
 ```bash
-python scripts/reconstruct.py restore --project . --snapshot PATH --file src/module.py --apply
+python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py --apply
 ```
 
-When applying, an existing destination file is copied to `.reconstruct/pre-restore/` first. The helper rejects absolute paths and path traversal. It restores one file only; it does not merge directories or resolve semantic conflicts.
+The helper verifies the source file against the manifest, rejects unsafe relative paths and symlink source/destination files, and restores one file only. If the destination exists, it is copied to `.reconstruct/pre-restore/` first. It does not merge directories or resolve semantic conflicts.
+
+## Limitations
+
+The helper does not inspect Git objects/reflogs, editor histories, cloud backups, binary formats, or filesystem journals. It does not infer code, validate builds, preserve every ACL/xattr, or guarantee crash-safe snapshots. It is not a replacement for version control or a separate backup.
