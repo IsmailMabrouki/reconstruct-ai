@@ -34,6 +34,7 @@ From the repository root:
 
 ```bash
 python scripts/reconstruct.py inspect --project .
+python scripts/reconstruct.py snapshot --project .  # external OS state directory by default
 python scripts/reconstruct.py snapshot --project . --output ../reconstruct-snapshots
 python scripts/reconstruct.py compare --project . --snapshot ../reconstruct-snapshots/snapshot-TIMESTAMP
 python scripts/reconstruct.py git-audit --project . --file src/module.py
@@ -41,6 +42,14 @@ python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --
 # Only after reviewing the dry-run and approving:
 python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py --apply
 ```
+
+## Automatic protection before AI edits
+
+For Claude Code, configure the included `PreToolUse` hook to checkpoint before file-editing tools and Bash commands. This also protects against many changes made by terminal commands rather than direct editor tools.
+
+Follow [the Claude Code hook setup](../references/claude-code-hooks.md) and merge the [example settings entry](../references/claude-code-hooks.example.json) into your existing settings. Test it in a disposable project before relying on it.
+
+The hook is deliberately conservative: every matched Bash call creates a full snapshot, including commands that turn out to be read-only. The first implementation is not incremental, and a failed snapshot blocks the matched tool call. Snapshots are outside the project by default but usually remain on the same machine/drive; configure `RECONSTRUCT_AI_SNAPSHOT_HOME` for a separately backed-up volume. This is not a substitute for remote backups.
 
 ### Interpreting git-audit
 
