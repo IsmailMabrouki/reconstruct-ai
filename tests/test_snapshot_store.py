@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.snapshot_store import create_snapshot, plan_restore, restore_snapshot, plan_undo_restore, undo_restore\nfrom scripts.retention import garbage_collect, plan_gc, store_lock
+from scripts.snapshot_store import create_snapshot, plan_restore, restore_snapshot, plan_undo_restore, undo_restore
+from scripts.retention import garbage_collect, plan_gc, store_lock
 
 
 class SnapshotStoreTests(unittest.TestCase):
