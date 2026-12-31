@@ -150,7 +150,7 @@ class SnapshotStoreTests(unittest.TestCase):
         preview = garbage_collect(self.store, keep_last=2)
         self.assertEqual(preview["mode"], "DRY_RUN_GC")
         self.assertEqual(preview["pruned_snapshot_ids"], [first["snapshot_id"]])
-        self.assertFalse((self.store / "manifests" / (first["snapshot_id"] + ".json")).exists() is False)
+        self.assertTrue((self.store / "manifests" / (first["snapshot_id"] + ".json")).is_file())
         self.assertEqual(len(list((self.store / "blobs" / "sha256").glob("*/*"))), 4)
         applied = garbage_collect(self.store, keep_last=2, apply=True)
         self.assertEqual(applied["mode"], "APPLIED_GC")
@@ -181,6 +181,11 @@ class SnapshotStoreTests(unittest.TestCase):
         self.assertEqual(preview["mode"], "DRY_RUN_GC")
         self.assertTrue(Path(first["manifest"]).is_file())
         self.assertEqual((tx / "backup.bin").read_bytes(), b"keep me")
+
+    def test_gc_requires_at_least_one_retained_snapshot(self):
+        create_snapshot(self.project, self.store)
+        with self.assertRaisesRegex(ValueError, "at least 1"):
+            plan_gc(self.store, keep_last=0)
 
     def test_store_lock_blocks_snapshot_and_gc_writers(self):
         with store_lock(self.store):
