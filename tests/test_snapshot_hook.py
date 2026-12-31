@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from scripts.hooks.pre_edit_snapshot import find_project_root, handle_event
 from scripts.reconstruct import create_snapshot, default_snapshot_parent
+from scripts.snapshot_store import load_snapshot
 
 
 class SnapshotHookTests(unittest.TestCase):
@@ -78,26 +79,25 @@ class SnapshotHookTests(unittest.TestCase):
 
     def test_hook_snapshots_before_edit_and_covers_bash(self):
         nested = self.project / "src"
-        with patch("scripts.reconstruct.default_snapshot_parent", return_value=self.external):
+        with patch("scripts.hooks.pre_edit_snapshot.default_snapshot_parent", return_value=self.external):
             result = handle_event({"tool_name": "Bash", "cwd": str(nested)})
         self.assertEqual(result["status"], "saved")
         self.assertEqual(result["tool_name"], "Bash")
         self.assertEqual(result["project"], str(self.project.resolve()))
-        snapshot = Path(result["snapshot"])
+        manifest = load_snapshot(self.external, result["snapshot_id"])
+        digest = manifest["files"]["src/app.py"]["sha256"]
+        blob = self.external / "blobs" / "sha256" / digest[:2] / digest
         self.source.write_text("after terminal command\n", encoding="utf-8")
-        self.assertEqual(
-            (snapshot / "src" / "app.py").read_text(encoding="utf-8"),
-            "before edit\n",
-        )
+        self.assertEqual(blob.read_text(encoding="utf-8"), "before edit\n")
 
     def test_hook_skips_read_only_tools(self):
-        with patch("scripts.reconstruct.create_snapshot") as create:
+        with patch("scripts.hooks.pre_edit_snapshot.create_cas_snapshot") as create:
             result = handle_event({"tool_name": "Read", "cwd": str(self.project)})
         self.assertEqual(result["status"], "skipped")
         create.assert_not_called()
 
     def test_hook_fails_closed_when_checkpoint_fails(self):
-        with patch("scripts.hooks.pre_edit_snapshot.create_snapshot", side_effect=OSError("disk full")):
+        with patch("scripts.hooks.pre_edit_snapshot.create_cas_snapshot", side_effect=OSError("disk full")):
             with self.assertRaisesRegex(OSError, "disk full"):
                 handle_event({"tool_name": "Edit", "cwd": str(self.project)})
 
