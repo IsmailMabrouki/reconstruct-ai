@@ -275,7 +275,7 @@ def create_snapshot(project: Path, output_parent=None) -> dict:
         }
         manifest_path = snapshot / "manifest.json"
         manifest_path.write_text(
-            json.dumps(manifest, indent=2) + "\\n", encoding="utf-8"
+            json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
         )
     except Exception:
         shutil.rmtree(snapshot, ignore_errors=True)
