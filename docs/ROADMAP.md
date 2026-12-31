@@ -9,7 +9,7 @@ This roadmap describes intended work, not current capabilities.
 - [x] Content-addressed incremental/deduplicated snapshots with per-file SHA-256 manifests.
 - [x] Multi-file restore preview, external pre-restore backups, and rollback journal (sequential, not crash-atomic).
 - [x] User-invoked undo for a completed restore, with whole-transaction preflight, backup verification, and post-restore edit protection.
-- [ ] Retention policy, storage quotas, and safe garbage collection.
+- [x] Preview-first snapshot retention and safe garbage collection with writer locking; storage quotas remain deferred.
 - [x] CI across supported Python versions.
 - [x] Explicit recovery evidence ledger and structured final report.
 - [x] Synthetic incident fixtures that contain no real user data.

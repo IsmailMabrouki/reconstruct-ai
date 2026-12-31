@@ -72,7 +72,7 @@ def _put_blob(store, source, digest):
     finally:
         temp.unlink(missing_ok=True)
 
-def create_snapshot(project, store, files=None):
+def _create_snapshot_unlocked(project, store, files=None):
     project, store = Path(project).expanduser().resolve(), Path(store).expanduser().resolve()
     if not project.is_dir(): raise ValueError(f"Project directory does not exist: {project}")
     if store == project or project in store.parents: raise ValueError("Snapshot store must be outside the project directory.")
@@ -104,6 +104,16 @@ def create_snapshot(project, store, files=None):
         os.replace(temp, destination)
     finally: temp.unlink(missing_ok=True)
     return {"snapshot_id": snapshot_id, "manifest": str(destination), "store": str(store), "file_count": len(entries), "unique_blob_bytes_written": written}
+
+def create_snapshot(project, store, files=None):
+    """Create a snapshot while holding the store-wide writer/GC lock."""
+    try:
+        from retention import store_lock
+    except ModuleNotFoundError:
+        from scripts.retention import store_lock
+    with store_lock(store):
+        return _create_snapshot_unlocked(project, store, files)
+
 
 def load_snapshot(store, snapshot_id):
     store = Path(store).expanduser().resolve()

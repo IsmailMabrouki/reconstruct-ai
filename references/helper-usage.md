@@ -28,7 +28,7 @@ The repository includes a Claude Code `PreToolUse` hook adapter. It snapshots be
 
 See [Claude Code hook setup and limitations](claude-code-hooks.md) and merge [the example settings entry](claude-code-hooks.example.json) into your existing Claude Code settings. The hook fails closed (exit code 2) when a checkpoint cannot be created, so a matched tool call should not proceed without a saved checkpoint.
 
-The hook hashes eligible files before each matched call but stores only new unique content blobs. Unchanged content is reused across checkpoints. Scans still read/hash the eligible project, so large repositories or frequent Bash calls can add latency. There is no automatic retention or garbage collection yet. Use a dedicated, separately backed-up volume through `RECONSTRUCT_AI_SNAPSHOT_HOME` for stronger protection.
+The hook hashes eligible files before each matched call but stores only new unique content blobs. Unchanged content is reused across checkpoints. Scans still read/hash the eligible project, so large repositories or frequent Bash calls can add latency. Use `gc-cas` to inspect and prune old snapshots safely; it never prunes restore transaction backups. Use a dedicated, separately backed-up volume through `RECONSTRUCT_AI_SNAPSHOT_HOME` for stronger protection.
 
 ## Deduplicated snapshots and multi-file restore
 
@@ -65,6 +65,29 @@ python scripts/reconstruct.py undo-restore --project . --transaction restore-TRA
 ```
 
 Undo verifies that every target still has the exact post-restore SHA-256 before changing anything. If even one file has been edited, moved, or deleted since the restore, the entire undo is refused so later user work is not overwritten. It also verifies all pre-restore backups before staging. Undo itself uses sequential replacements and rollback copies; it is not crash-atomic. A transaction can be undone only once. Keep the external store intact until the restored project and any needed backups have been verified.
+
+## Snapshot retention and garbage collection
+
+Preview retention (default keeps the newest 20 snapshots):
+
+```bash
+python scripts/reconstruct.py gc-cas --project .
+```
+
+Choose a retention count explicitly:
+
+```bash
+python scripts/reconstruct.py gc-cas --project . --keep-last 50
+```
+
+Only after reviewing the full list of manifests and blobs that would be removed, apply it:
+
+```bash
+python scripts/reconstruct.py gc-cas --project . --keep-last 50 --apply
+```
+
+The command validates every manifest and every referenced content blob before deleting anything. It keeps blobs referenced by any retained manifest, removes old manifests before unreferenced blobs, rejects symlinked or unexpected store entries, and never touches `transactions/` or its pre-restore/undo backups. Snapshot publication and GC share an exclusive store lock; if a lock already exists, the operation fails closed. A lock left by a crash must be investigated and removed manually only after confirming no Reconstruct AI process is active. GC is explicit and preview-first; it does not run automatically and does not enforce a storage quota.
+
 
 ## Compare
 
