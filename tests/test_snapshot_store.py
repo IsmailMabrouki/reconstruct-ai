@@ -189,15 +189,16 @@ class SnapshotStoreTests(unittest.TestCase):
             plan_gc(self.store, keep_last=0)
 
     def test_store_lock_blocks_snapshot_and_gc_writers(self):
+        snapshot = create_snapshot(self.project, self.store)
         with store_lock(self.store):
             with self.assertRaisesRegex(RuntimeError, "locked"):
                 create_snapshot(self.project, self.store)
             with self.assertRaisesRegex(RuntimeError, "locked"):
                 garbage_collect(self.store, keep_last=1, apply=True)
             with self.assertRaisesRegex(RuntimeError, "locked"):
-                plan_restore(self.project, self.store, next(iter((self.store / "manifests").glob("*.json"))).stem)
+                plan_restore(self.project, self.store, snapshot["snapshot_id"])
             with self.assertRaisesRegex(RuntimeError, "locked"):
-                restore_snapshot(self.project, self.store, next(iter((self.store / "manifests").glob("*.json"))).stem)
+                restore_snapshot(self.project, self.store, snapshot["snapshot_id"])
 
     def test_gc_rejects_symlinked_blob_without_deleting_manifests(self):
         snap = create_snapshot(self.project, self.store)
