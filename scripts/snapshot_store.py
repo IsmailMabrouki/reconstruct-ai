@@ -132,7 +132,7 @@ def load_snapshot(store, snapshot_id):
         if not isinstance(mode, int) or mode < 0 or mode > 0o7777: raise ValueError(f"Invalid file mode: {name}")
     return data
 
-def plan_restore(project, store, snapshot_id, files=None):
+def _plan_restore_unlocked(project, store, snapshot_id, files=None):
     project, store = Path(project).expanduser().resolve(), Path(store).expanduser().resolve()
     if not project.is_dir(): raise ValueError("Project directory does not exist.")
     if store == project or project in store.parents: raise ValueError("Snapshot store must be outside the project directory.")
@@ -152,6 +152,15 @@ def plan_restore(project, store, snapshot_id, files=None):
         plan.append({"path": name, "exists": exists, "changed": current != item["sha256"], "current_sha256": current, "restore_sha256": item["sha256"], "size": item["size"]})
     return {"snapshot_id": snapshot_id, "project": str(project), "files": plan, "changed_count": sum(1 for x in plan if x["changed"])}
 
+def plan_restore(project, store, snapshot_id, files=None):
+    try:
+        from retention import store_lock
+    except ModuleNotFoundError:
+        from scripts.retention import store_lock
+    with store_lock(store):
+        return _plan_restore_unlocked(project, store, snapshot_id, files)
+
+
 def _write_json_atomic(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=".journal-", dir=str(path.parent))
@@ -167,8 +176,8 @@ def _write_json_atomic(path, data):
         temp.unlink(missing_ok=True)
 
 
-def restore_snapshot(project, store, snapshot_id, files=None, apply=False):
-    plan = plan_restore(project, store, snapshot_id, files)
+def _restore_snapshot_unlocked(project, store, snapshot_id, files=None, apply=False):
+    plan = _plan_restore_unlocked(project, store, snapshot_id, files)
     if not apply:
         return {"mode": "DRY_RUN", **plan, "instruction": "Review every target. Apply only after explicit approval."}
     project, store = Path(project).expanduser().resolve(), Path(store).expanduser().resolve()
@@ -280,6 +289,15 @@ def restore_snapshot(project, store, snapshot_id, files=None, apply=False):
         "undo_available": True,
         "note": "Sequential replacements with rollback on detected failure; not crash-atomic.",
     }
+
+
+def restore_snapshot(project, store, snapshot_id, files=None, apply=False):
+    try:
+        from retention import store_lock
+    except ModuleNotFoundError:
+        from scripts.retention import store_lock
+    with store_lock(store):
+        return _restore_snapshot_unlocked(project, store, snapshot_id, files, apply)
 
 
 def plan_undo_restore(project, store, transaction_id):
