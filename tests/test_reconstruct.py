@@ -246,7 +246,25 @@ class ReconstructTests(unittest.TestCase):
     def test_git_recovery_exports_exact_blob_outside_repo_without_overwrite(self):
         repo, oid, payload = self.make_unreachable_git_repo()
         output = self.root / "recovered" / "recovered.py"
+        ref_before = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "refs/heads/main"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        status_before = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            check=True, capture_output=True, text=True,
+        ).stdout
         report = export_blob(repo, oid, output)
+        ref_after = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "refs/heads/main"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        status_after = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertEqual(ref_before, ref_after)
+        self.assertEqual(status_before, status_after)
         self.assertEqual(output.read_bytes(), payload)
         self.assertEqual(report["mode"], "EXACT_GIT_BLOB_EXPORT")
         self.assertEqual(report["size_bytes"], len(payload))
