@@ -1,5 +1,10 @@
 # Reconstruct AI
 
+[![CI](https://github.com/IsmailMabrouki/reconstruct-ai/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/IsmailMabrouki/reconstruct-ai/actions/workflows/tests.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![License: Proprietary](https://img.shields.io/badge/license-proprietary-lightgrey.svg)](LICENSE.txt)
+[![GitHub stars](https://img.shields.io/github/stars/IsmailMabrouki/reconstruct-ai?style=social)](https://github.com/IsmailMabrouki/reconstruct-ai/stargazers)
+
 **Evidence-first recovery for damaged software projects.**
 
 Reconstruct AI is a coding-agent skill and small Python helper for investigating missing, deleted, overwritten, corrupted, or broken project files—including regressions caused by AI edits and failed refactors.
@@ -46,6 +51,10 @@ python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --
 
 When applying, an existing destination is copied to `.reconstruct/pre-restore/` before replacement. The helper rejects path traversal and symlink source/destination files.
 
+## How to use Reconstruct AI
+
+Read the [User Guide](docs/USER-GUIDE.md) for the recommended recovery process, helper command examples, agent prompts, interpretation of Git audit results, and limitations. Start with read-only diagnosis; preserve the project; work in isolation; and review the diff before applying changes.
+
 ## Install as an agent skill
 
 Copy `SKILL.md` and `references/` into the skill directory supported by your coding agent, then follow that agent's current installation instructions. The workflow is tool-agnostic; it is not tied to a particular model or vendor.
@@ -73,9 +82,9 @@ GitHub Actions runs the unit suite on Python 3.10–3.13.
 
 ## Current status
 
-Early development. The helper handles basic inspection, filtered snapshots, SHA-256 comparison, and guarded single-file restoration. The Git audit inventories candidate history and unreachable object IDs but does not extract or restore object contents. It does not perform filesystem forensics, reconstruct binary files, or generate missing code. Those tasks are performed through the agent workflow and appropriate project tools.
+Pre-1.0 development. The helper provides project inspection, filtered snapshots, SHA-256 comparison, guarded single-file restoration, and read-only Git recovery-source inventory. The agent workflow provides broader investigation and reconstruction guidance. The Git audit inventories candidate history and unreachable object IDs but does not extract or restore object contents. It does not perform filesystem forensics, reconstruct binary files, or generate missing code. Those tasks are performed through the agent workflow and appropriate project tools.
 
-See [the roadmap](docs/ROADMAP.md), [test plan](TEST-PLAN.md), and [recovery report template](docs/RECOVERY-REPORT-TEMPLATE.md).
+See the [User Guide](docs/USER-GUIDE.md), [roadmap](docs/ROADMAP.md), [test plan](TEST-PLAN.md), and [recovery report template](docs/RECOVERY-REPORT-TEMPLATE.md).
 
 ## License
 
