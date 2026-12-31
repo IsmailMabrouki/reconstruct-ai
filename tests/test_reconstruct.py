@@ -8,6 +8,7 @@ from argparse import Namespace
 from pathlib import Path
 
 from scripts.reconstruct import cmd_compare, cmd_git_audit, cmd_restore, cmd_snapshot, is_secret_name, safe_rel
+from scripts.git_recovery import export_blob, repository_root, unreachable_objects
 
 
 class ReconstructTests(unittest.TestCase):
