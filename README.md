@@ -14,6 +14,7 @@ It prioritizes exact recovery from trustworthy history, isolates reconstruction 
 - Evidence-based reconstruction when original source is unavailable.
 - Integration repair across imports, interfaces, schemas, dependencies, and build configuration.
 - Focused and full validation with an evidence/provenance report.
+- Read-only Git recovery audit for path history, reflogs, and unreachable objects.
 - Conservative helper for snapshots, comparisons, and single-file restore previews.
 
 ## Quick start
@@ -32,6 +33,9 @@ python scripts/reconstruct.py snapshot --project . --output /safe/backup/locatio
 
 # Compare the current project with a snapshot
 python scripts/reconstruct.py compare --project . --snapshot PATH_TO_SNAPSHOT
+
+# Audit Git history, reflogs, and unreachable objects without changing the repo
+python scripts/reconstruct.py git-audit --project . --file src/module.py
 
 # Preview a single-file restore (dry-run by default)
 python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py
@@ -69,7 +73,7 @@ GitHub Actions runs the unit suite on Python 3.10–3.13.
 
 ## Current status
 
-Early development. The helper handles basic inspection, filtered snapshots, SHA-256 comparison, and guarded single-file restoration. It does not automatically recover Git objects, perform filesystem forensics, reconstruct binary files, or generate missing code. Those tasks are performed through the agent workflow and appropriate project tools.
+Early development. The helper handles basic inspection, filtered snapshots, SHA-256 comparison, and guarded single-file restoration. The Git audit inventories candidate history and unreachable object IDs but does not extract or restore object contents. It does not perform filesystem forensics, reconstruct binary files, or generate missing code. Those tasks are performed through the agent workflow and appropriate project tools.
 
 See [the roadmap](docs/ROADMAP.md), [test plan](TEST-PLAN.md), and [recovery report template](docs/RECOVERY-REPORT-TEMPLATE.md).
 

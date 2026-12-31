@@ -1,10 +1,13 @@
 import json
+import io
+import subprocess
+import contextlib
 import tempfile
 import unittest
 from argparse import Namespace
 from pathlib import Path
 
-from scripts.reconstruct import cmd_compare, cmd_restore, cmd_snapshot, is_secret_name, safe_rel
+from scripts.reconstruct import cmd_compare, cmd_git_audit, cmd_restore, cmd_snapshot, is_secret_name, safe_rel
 
 
 class ReconstructTests(unittest.TestCase):
@@ -138,6 +141,36 @@ class ReconstructTests(unittest.TestCase):
         args = Namespace(project=str(self.project), snapshot=str(snapshot), file="src/app.py", apply=True)
         cmd_restore(args)
         self.assertEqual(sentinel.read_text(encoding="utf-8"), "preserve me")
+
+
+    def test_git_audit_reports_history_and_does_not_modify_repository(self):
+        repo = self.root / "git-project"
+        repo.mkdir()
+        (repo / "src").mkdir()
+        target = repo / "src" / "module.py"
+        target.write_text("print('known good')\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "init"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test User"], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "src/module.py"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "Add module"], check=True, capture_output=True)
+        target.unlink()
+        before = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            cmd_git_audit(Namespace(project=str(repo), file="src/module.py"))
+        report = json.loads(output.getvalue())
+        after = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertEqual(report["mode"], "READ_ONLY_GIT_AUDIT")
+        self.assertEqual(report["path_history"]["path"], "src/module.py")
+        self.assertTrue(any("Add module" in line for line in report["path_history"]["entries"]))
+        self.assertEqual(before, after)
 
 
 if __name__ == "__main__":

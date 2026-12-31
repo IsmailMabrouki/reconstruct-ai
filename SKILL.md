@@ -94,9 +94,10 @@ If the request is vague, begin with Diagnose only and propose a plan.
 
 The dependency-free helper in `scripts/reconstruct.py` supports:
 - `inspect --project PATH`: read-only inventory and project markers.
+- `git-audit --project PATH [--file RELATIVE_PATH]`: read-only Git path history, reflog, and unreachable-object inventory.
 - `snapshot --project PATH [--output PARENT]`: filtered snapshot plus SHA-256 manifest.
 - `compare --project PATH --snapshot SNAPSHOT`: added, modified, and missing files.
 - `restore --project PATH --snapshot SNAPSHOT --file RELATIVE_PATH`: dry-run one-file restore.
 - Add `--apply` to restore only after review and explicit user approval; an existing destination is backed up first.
 
-Run from the repository root. See `references/helper-usage.md`. The helper is not a forensic recovery tool, does not reconstruct code, and cannot guarantee all secrets are detected.
+Run from the repository root. See `references/helper-usage.md`. The Git audit only inventories candidate object IDs; inspect candidate contents separately with Git in an isolated recovery workspace. The helper does not perform filesystem forensics, reconstruct code, and cannot guarantee all secrets are detected.

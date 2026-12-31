@@ -114,6 +114,77 @@ def load_manifest(snapshot: Path):
     return data
 
 
+
+def run_git(project: Path, command: list[str], timeout: int = 30):
+    """Run a bounded, read-only Git query and return stdout or a safe error."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(project), *command],
+            capture_output=True, text=True, timeout=timeout, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, str(exc)
+    if result.returncode != 0:
+        return None, result.stderr.strip() or f"Git exited with status {result.returncode}"
+    return result.stdout, None
+
+
+def cmd_git_audit(args):
+    """Inventory recoverable Git history without changing the repository."""
+    project = Path(args.project).expanduser().resolve()
+    if not project.is_dir():
+        raise SystemExit(f"Project directory does not exist: {project}")
+    root, error = run_git(project, ["rev-parse", "--show-toplevel"])
+    if error:
+        raise SystemExit(f"Not a readable Git working tree: {error}")
+    git_root = Path(root.strip()).resolve()
+
+    path_history = None
+    if args.file:
+        rel = safe_rel(args.file)
+        history, history_error = run_git(
+            git_root,
+            ["log", "--all", "--reflog", "--date=iso-strict",
+             "--format=%H%x09%ad%x09%s", "--name-status", "--", rel.as_posix()],
+        )
+        path_history = {
+            "path": rel.as_posix(),
+            "entries": [line for line in (history or "").splitlines() if line][:200],
+            "error": history_error,
+        }
+
+    reflog, reflog_error = run_git(
+        git_root, ["reflog", "show", "--all", "--date=iso-strict",
+                   "--format=%H%x09%gd%x09%ad%x09%gs"],
+    )
+    unreachable, fsck_error = run_git(
+        git_root, ["fsck", "--full", "--no-reflogs", "--unreachable", "--no-progress"],
+        timeout=60,
+    )
+    objects = []
+    for line in (unreachable or "").splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] in {"unreachable", "dangling"}:
+            objects.append({"kind": parts[1], "oid": parts[2]})
+    print(json.dumps({
+        "mode": "READ_ONLY_GIT_AUDIT",
+        "repository": str(git_root),
+        "path_history": path_history,
+        "reflog_entries": [line for line in (reflog or "").splitlines() if line][:200],
+        "unreachable_objects": objects[:500],
+        "counts": {
+            "reflog_entries": len((reflog or "").splitlines()),
+            "unreachable_objects": len(objects),
+        },
+        "errors": {
+            "reflog": reflog_error,
+            "fsck": fsck_error,
+        },
+        "safety": "No Git refs, objects, index entries, or working files were modified.",
+        "next_step": "Review candidate object IDs and provenance. Do not prune or rewrite Git history during recovery.",
+    }, indent=2))
+
+
 def cmd_inspect(args):
     project = Path(args.project).expanduser().resolve()
     if not project.is_dir():
@@ -275,6 +346,10 @@ def main(argv=None):
     restore.add_argument("--file", required=True, help="Project-relative path of one file")
     restore.add_argument("--apply", action="store_true", help="Actually restore; default is dry-run")
     restore.set_defaults(func=cmd_restore)
+    git_audit = sub.add_parser("git-audit", help="Read-only Git recovery-source inventory")
+    git_audit.add_argument("--project", required=True)
+    git_audit.add_argument("--file", help="Optional project-relative path to trace through Git history")
+    git_audit.set_defaults(func=cmd_git_audit)
     args = parser.parse_args(argv)
     try:
         args.func(args)

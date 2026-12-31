@@ -8,10 +8,11 @@ This roadmap describes intended work, not current capabilities.
 - Explicit recovery evidence ledger and structured final report.
 - Synthetic incident fixtures that contain no real user data.
 
-## v0.3 — Git-aware diagnostics
-- Read-only diagnostics for path history, branches, tags, stashes, reflog, and unreachable objects.
-- Candidate inventory with commit identifiers and provenance.
-- No automatic pruning, reset, or history rewriting.
+## v0.3 — Git-aware diagnostics (in progress)
+- [x] Read-only path history, reflog, and unreachable-object inventory.
+- [ ] Branch, tag, stash, and remote candidate summaries.
+- [ ] Candidate inventory with richer commit/object provenance and safe content previews.
+- [x] No automatic pruning, reset, or history rewriting.
 
 ## v0.4 — Project-aware reconstruction
 - Stack-aware validation guidance for Python, Node, JVM, .NET, and mobile projects.
