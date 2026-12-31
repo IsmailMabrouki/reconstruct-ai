@@ -79,6 +79,10 @@ Copy `SKILL.md` and `references/` into the skill directory supported by your cod
 
 **Important:** secret-file exclusions are heuristic. Review snapshots before sharing; secrets can be embedded in ordinary files or stored under unexpected names. Keep a separate, trusted backup.
 
+## Agent evaluation suite
+
+The vendor-neutral recovery evaluation suite lives in [evals/](evals/README.md). It generates four disposable Git scenarios covering AI-induced regressions, exact deleted-file recovery, evidence-based reconstruction, and competing historical implementations. Each scenario has a separate evaluator answer key and a weighted scoring rubric. Generate a fresh run with `python evals/build_cases.py /tmp/reconstruct-ai-evals-run-001`; never expose the evaluator keys to the agent being tested. See [evaluation instructions](evals/README.md) and [scoring rubric](evals/SCORING.md).
+
 ## Development and tests
 
 ```bash
