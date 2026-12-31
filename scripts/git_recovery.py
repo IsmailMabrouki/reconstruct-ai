@@ -132,6 +132,9 @@ def export_blob(project: str | Path, oid: str, output: str | Path) -> dict:
     if not isinstance(oid, str) or not OID_RE.fullmatch(oid):
         raise ValueError("A valid full Git object ID is required.")
     root = repository_root(project)
+    kind = _git(root, ["cat-file", "-t", oid.lower()]).strip()
+    if kind != "blob":
+        raise ValueError(f"Object {oid} is {kind}, not a blob; refusing export.")
     candidates = unreachable_objects(root, max_bytes=EXPORT_MAX_BYTES)
     if not any(item["oid"] == oid.lower() for item in candidates):
         raise ValueError("Object is not an identified unreachable Git blob; refusing export.")
@@ -142,9 +145,6 @@ def export_blob(project: str | Path, oid: str, output: str | Path) -> dict:
     destination = resolved_parent / destination.name
     if destination.exists() or destination.is_symlink():
         raise ValueError(f"Refusing to overwrite existing export path: {destination}")
-    kind = _git(root, ["cat-file", "-t", oid.lower()]).strip()
-    if kind != "blob":
-        raise ValueError(f"Object {oid} is {kind}, not a blob; refusing export.")
     size = int(_git(root, ["cat-file", "-s", oid.lower()]).strip())
     if size > EXPORT_MAX_BYTES:
         raise ValueError(f"Blob is {size} bytes; export limit is {EXPORT_MAX_BYTES}.")
