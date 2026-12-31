@@ -99,6 +99,46 @@ class ReconstructTests(unittest.TestCase):
         (self.project / "new.txt").write_text("new\n", encoding="utf-8")
         cmd_compare(Namespace(project=str(self.project), snapshot=str(snapshot)))
 
+    def test_safe_relative_path_rejects_dot_segments_and_windows_drives(self):
+        for unsafe in ("src/./app.py", "src//app.py", r"C:\\temp\\file.py", "\\x00bad"):
+            with self.subTest(path=unsafe):
+                with self.assertRaises(ValueError):
+                    safe_rel(unsafe)
+
+    def test_restore_rejects_intermediate_symlink_destination(self):
+        snapshot = self.make_snapshot()
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "app.py").write_text("keep me", encoding="utf-8")
+        link = self.project / "linked"
+        link.symlink_to(outside, target_is_directory=True)
+        manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+        (snapshot / "linked").mkdir()
+        (snapshot / "linked" / "app.py").write_text("payload", encoding="utf-8")
+        import hashlib
+        manifest["files"]["linked/app.py"] = hashlib.sha256(b"payload").hexdigest()
+        (snapshot / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        args = Namespace(project=str(self.project), snapshot=str(snapshot), file="linked/app.py", apply=False)
+        with self.assertRaises(SystemExit):
+            cmd_restore(args)
+        self.assertEqual((outside / "app.py").read_text(encoding="utf-8"), "keep me")
+
+    def test_restore_rejects_tampered_snapshot_content(self):
+        snapshot = self.make_snapshot()
+        (snapshot / "src" / "app.py").write_text("tampered", encoding="utf-8")
+        args = Namespace(project=str(self.project), snapshot=str(snapshot), file="src/app.py", apply=False)
+        with self.assertRaises(SystemExit):
+            cmd_restore(args)
+
+    def test_restore_does_not_overwrite_preexisting_temp_like_file(self):
+        snapshot = self.make_snapshot()
+        sentinel = self.project / "src" / ".app.py.reconstruct-tmp"
+        sentinel.write_text("preserve me", encoding="utf-8")
+        (self.project / "src" / "app.py").write_text("broken", encoding="utf-8")
+        args = Namespace(project=str(self.project), snapshot=str(snapshot), file="src/app.py", apply=True)
+        cmd_restore(args)
+        self.assertEqual(sentinel.read_text(encoding="utf-8"), "preserve me")
+
 
 if __name__ == "__main__":
     unittest.main()

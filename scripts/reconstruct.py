@@ -14,7 +14,8 @@ import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import tempfile
 
 FORMAT = "reconstruct-ai-snapshot-v1"
 SKIP_DIRS = {
@@ -50,10 +51,29 @@ def sha256(path: Path) -> str:
 
 
 def safe_rel(value: str) -> PurePosixPath:
-    path = PurePosixPath(value.replace("\\", "/"))
-    if path.is_absolute() or not path.parts or any(part in ("", ".", "..") for part in path.parts):
+    """Parse a portable relative path without normalizing away unsafe segments."""
+    if not isinstance(value, str) or not value or "\0" in value:
+        raise ValueError("File path must be a non-empty, valid project-relative path.")
+    normalized = value.replace("\\", "/")
+    windows = PureWindowsPath(value)
+    raw_parts = normalized.split("/")
+    if (
+        normalized.startswith("/")
+        or windows.drive
+        or windows.root
+        or any(part in ("", ".", "..") for part in raw_parts)
+    ):
         raise ValueError("File path must be a safe project-relative path.")
-    return path
+    return PurePosixPath(*raw_parts)
+
+
+def reject_symlink_components(root: Path, relative: PurePosixPath) -> None:
+    """Reject symlinks in every path component, not just the final file."""
+    cursor = root
+    for part in relative.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ValueError(f"Symlink path component is not supported: {cursor}")
 
 
 def is_secret_name(name: str) -> bool:
@@ -85,8 +105,12 @@ def load_manifest(snapshot: Path):
         raise ValueError("Unsupported or invalid snapshot format.")
     for name, digest in data["files"].items():
         safe_rel(name)
-        if not isinstance(digest, str) or len(digest) != 64:
-            raise ValueError(f"Invalid hash entry in snapshot manifest: {name}")
+        if (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest.lower())
+        ):
+            raise ValueError(f"Invalid SHA-256 entry in snapshot manifest: {name}")
     return data
 
 
@@ -180,8 +204,11 @@ def cmd_restore(args):
         raise SystemExit(f"File is not present in snapshot manifest: {key}")
     source_candidate = snapshot.joinpath(*rel.parts)
     destination_candidate = project.joinpath(*rel.parts)
-    if source_candidate.is_symlink() or destination_candidate.is_symlink():
-        raise SystemExit("Symlink source or destination is not supported; refusing restore.")
+    try:
+        reject_symlink_components(snapshot, rel)
+        reject_symlink_components(project, rel)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     source = source_candidate.resolve()
     destination = destination_candidate.resolve()
     if snapshot not in source.parents or project not in destination.parents:
@@ -202,10 +229,19 @@ def cmd_restore(args):
     backup = None
     if destination.exists():
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-        backup = project / ".reconstruct" / "pre-restore" / stamp / Path(*rel.parts)
-        backup.parent.mkdir(parents=True, exist_ok=True)
+        recovery_root = project / ".reconstruct"
+        backup_root = recovery_root / "pre-restore"
+        if recovery_root.is_symlink() or backup_root.is_symlink():
+            raise SystemExit("Recovery backup directory contains a symlink; refusing restore.")
+        backup_dir = backup_root / stamp
+        backup = backup_dir / Path(*rel.parts)
+        backup.parent.mkdir(parents=True, exist_ok=False)
         shutil.copy2(destination, backup)
-    temporary = destination.with_name(destination.name + ".reconstruct-tmp")
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.reconstruct-", dir=str(destination.parent)
+    )
+    os.close(fd)
+    temporary = Path(temporary_name)
     try:
         shutil.copy2(source, temporary)
         os.replace(temporary, destination)
