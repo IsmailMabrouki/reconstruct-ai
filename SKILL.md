@@ -33,50 +33,98 @@ Confirm the project root and inspect:
 
 Do not edit during triage. Record facts separately from assumptions. If the working tree contains valuable uncommitted work, do not stash, reset, or switch branches automatically.
 
-### 2. Select a recovery point
+### 2. Diagnose the damage and build a timeline
 
-Choose the closest known-good state that matches the intended feature set while preserving valid later work. For each candidate, record:
+Classify the observed failure before choosing a recovery method. Damage may include deletion, overwrite, truncation/corruption, dependency or configuration drift, API/schema incompatibility, failed migration, behavioral regression, or a mixed failure.
+
+Establish:
+- **Symptom:** what no longer works, for whom, and how it is observed.
+- **Scope:** affected files, components, entry points, data paths, platforms, and dependent features.
+- **Boundary:** the latest point at which the behavior is known to work and the earliest point at which it is known to fail. Do not treat timestamps alone as proof.
+- **Likely origin:** commits, diffs, merges, generated changes, tool actions, dependency updates, or environment changes that plausibly introduced the damage.
+- **Confidence and gaps:** what is observed, what is inferred, and what evidence is missing.
+
+For suspected AI-induced regressions, inspect available agent-produced diffs, recent commits, session/tool logs supplied by the user, changed-file lists, and test/build history. Build a chronological change timeline where evidence permits. Do not assume an AI agent caused the regression merely because AI was used recently; distinguish correlation from demonstrated causation.
+
+Use a minimal reproduction or failing test when practical. Compare the known-good and failing states to identify the smallest change set that explains the regression. Trace affected callers, callees, data contracts, configuration, and side effects. If several changes could explain the symptom, keep competing hypotheses explicit and test them separately.
+
+### 3. Select and compare recovery sources
+
+Choose the closest known-good state that matches the intended feature set while preserving valid later work. Compare candidate sources rather than selecting the newest or oldest automatically.
+
+For each candidate, record:
 - Source and identifier (commit/hash, timestamp, artifact, or backup).
 - Whether content is exact, partial, generated, or inferred.
-- Why it is believed to be correct.
-- Conflicts, missing context, and confidence (high/medium/low).
+- Which behavior and project version it represents.
+- Why it is believed to be trustworthy, including provenance and integrity checks where available.
+- Differences from other candidates, conflicts, missing context, and confidence (high/medium/low).
 
-Do not silently merge competing versions. Present meaningful conflicts to the user.
+Prefer a source that is demonstrably compatible with the intended behavior and surrounding project state. A release artifact, backup, branch, or commit is not automatically trustworthy just because it exists. Check its relationship to the relevant dependency versions, schemas, generated files, and other components.
 
-### 3. Recover in isolation
+Do not silently merge competing versions. Present meaningful conflicts to the user. If no source establishes the original implementation, state that exact recovery is not supported by the available evidence.
+
+### 4. Recover or reconstruct in isolation
 
 Prefer a new Git worktree/branch from the selected baseline. Otherwise use a separate recovery directory. Preserve the original working tree.
 
 Restore exact files first. Compare each candidate with the current file and keep unrelated later changes. For missing files, inspect imports, callers, public interfaces, schemas, migrations, tests, docs, generated types, logs, build metadata, and neighboring implementations.
 
-Reconstruct the smallest implementation consistent with the existing architecture. Preserve public APIs, data formats, error semantics, persistence, concurrency, security, and compatibility. Add focused tests. Document assumptions and confidence.
+When exact recovery is unavailable, reconstruct from a behavior contract. Derive that contract from the strongest surviving evidence, such as:
+- Tests and fixtures, including historical tests where trustworthy.
+- Public interfaces, API schemas, type definitions, database schemas, and serialized data formats.
+- Call sites, event flows, dependency injection, and neighboring implementations.
+- User-visible behavior described in documentation, issue reports, acceptance criteria, or user-provided examples.
+- Logs, traces, telemetry, screenshots, and build artifacts, while treating them as incomplete observations rather than specifications.
 
-### 4. Repair integration
+Separate confirmed requirements from inferred requirements. Identify unresolved decisions before coding when they could change compatibility, persistence, security, or user-visible behavior. Do not invent behavior to fill evidence gaps without labelling the assumption.
+
+Reconstruct the smallest implementation consistent with the existing architecture. Preserve public APIs, data formats, error semantics, persistence, concurrency, security, and compatibility. Add focused tests for recovered behavior and the failure that prompted recovery. Document assumptions and confidence.
+
+### 5. Repair integration
 
 Check imports/exports, dependency and lockfile consistency, build scripts, compiler settings, API contracts, schemas/migrations, serialization, generated code, environment-variable names (not secret values), platform configuration, mocks, fixtures, and CI.
 
-Do not upgrade unrelated dependencies. Prefer versions associated with the selected working state.
+Trace cross-component effects instead of treating a changed file in isolation. Check callers and consumers for signature, event, ordering, nullability, error-handling, and data-shape expectations. Do not upgrade unrelated dependencies. Prefer versions associated with the selected working state.
 
-### 5. Validate in increasing cost order
+### 6. Validate behavior, not just build success
 
+Define the expected behavior before declaring recovery complete. Validation should cover the affected user or system flow, not merely whether the code compiles.
+
+Use increasing-cost checks where safe:
 1. Static inspection, syntax, formatting, and lint checks.
-2. Focused unit tests.
-3. Type checks and compilation.
-4. Relevant integration tests.
-5. Full test suite.
-6. Application build/package.
-7. Smoke-test critical flows in a safe local/test environment.
+2. A focused regression test that fails on the damaged state and passes on the proposed recovery, when practical.
+3. Focused unit tests for the recovered behavior and relevant edge cases.
+4. Type checks and compilation.
+5. Relevant integration and contract tests.
+6. Full test suite.
+7. Application build/package.
+8. Smoke-test critical flows in a safe local/test environment.
+
+Check meaningful edge cases, error paths, persistence/reload behavior, concurrency or ordering where relevant, and compatibility with existing callers. A passing test is evidence only for the behavior it exercises; do not generalize beyond its coverage.
 
 Inspect scripts before running them. Avoid deploy, publish, production mutation, and paid external services. If a check fails, classify it as pre-existing, environment-related, or caused by recovery. Make the smallest fix and rerun relevant checks. After three materially different unsuccessful attempts, stop and report the blocker.
 
-### 6. Review and apply
+If the project cannot be executed in the available environment, report which behavior remains unverified and why. Never substitute a successful build for missing behavioral evidence.
+
+### 7. Maintain an evidence ledger and report
+
+Keep a concise ledger for each changed or recovered file and each important behavior:
+- **Claim or change:** what is believed to be damaged or restored.
+- **Evidence/source:** exact commit, artifact, test, interface, log, or user-provided requirement.
+- **Recovery classification:** exact restore, partial recovery, generated artifact, or inferred reconstruction.
+- **Confidence:** high, medium, or low, with a short reason.
+- **Validation:** exact checks run and observed outcomes; mark not run or blocked explicitly.
+
+Do not give confidence a false numerical precision. Flag conflicts, assumptions, unverified behavior, and evidence gaps. The final report should distinguish what was recovered, what was reconstructed, what remains unknown, and what could not be recovered.
+
+### 8. Review and apply
 
 Compare the isolated recovery workspace with the original. Before applying anything, show:
 - Added, restored, modified, and untouched files.
-- Source and confidence for each recovered file.
-- Behavior/compatibility impact.
+- Source, recovery classification, and confidence for each recovered file.
+- Behavior and compatibility impact.
 - Exact tests/builds and results.
-- Remaining risks and rollback plan.
+- Remaining risks, unresolved assumptions, and rollback plan.
 
 Ask for explicit approval. Apply only agreed paths, preserve a pre-apply backup, and verify the final diff and status. Do not commit, push, publish, or open a PR unless separately approved.
 
