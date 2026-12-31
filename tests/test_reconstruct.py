@@ -34,6 +34,12 @@ class ReconstructTests(unittest.TestCase):
         self.assertTrue(is_secret_name(".env.production"))
         self.assertTrue(is_secret_name("private.pem"))
         self.assertFalse(is_secret_name(".env.example"))
+        self.assertTrue(is_secret_name("credentials.yaml"))
+        self.assertTrue(is_secret_name("id_rsa"))
+        self.assertTrue(is_secret_name("id_ed25519"))
+        self.assertTrue(is_secret_name("private.p8"))
+        self.assertTrue(is_secret_name("application_default_credentials.json"))
+        self.assertFalse(is_secret_name(".env.example"))
         self.assertFalse(is_secret_name("app.py"))
 
     def test_safe_relative_path_rejects_traversal_and_absolute(self):
@@ -100,7 +106,13 @@ class ReconstructTests(unittest.TestCase):
         snapshot = self.make_snapshot()
         (self.project / "src" / "app.py").write_text("changed\n", encoding="utf-8")
         (self.project / "new.txt").write_text("new\n", encoding="utf-8")
-        cmd_compare(Namespace(project=str(self.project), snapshot=str(snapshot)))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            cmd_compare(Namespace(project=str(self.project), snapshot=str(snapshot)))
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["modified_since_snapshot"], ["src/app.py"])
+        self.assertEqual(report["added_since_snapshot"], ["new.txt"])
+        self.assertEqual(report["missing_from_project"], [])
 
     def test_safe_relative_path_rejects_dot_segments_and_windows_drives(self):
         for unsafe in ("src/./app.py", "src//app.py", r"C:\\temp\\file.py", "\x00bad", "bad\x00name.py"):
@@ -125,6 +137,30 @@ class ReconstructTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             cmd_restore(args)
         self.assertEqual((outside / "app.py").read_text(encoding="utf-8"), "keep me")
+
+
+    def test_load_manifest_rejects_malformed_entries(self):
+        snapshot = self.make_snapshot()
+        manifest_path = snapshot / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["files"]["../escape.py"] = "a" * 64
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            from scripts.reconstruct import load_manifest
+            load_manifest(snapshot)
+
+        manifest["files"] = {"src/app.py": "not-a-sha256"}
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            load_manifest(snapshot)
+
+    def test_snapshot_output_must_be_outside_project(self):
+        with self.assertRaises(SystemExit):
+            cmd_snapshot(Namespace(project=str(self.project), output=str(self.project / "inside")))
+        # A parent directory is outside the project and is therefore permitted.
+        parent = self.root / "ancestor-snapshots"
+        cmd_snapshot(Namespace(project=str(self.project), output=str(parent)))
+        self.assertTrue(list(parent.iterdir()))
 
     def test_restore_rejects_tampered_snapshot_content(self):
         snapshot = self.make_snapshot()
@@ -152,6 +188,7 @@ class ReconstructTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(repo), "init"], check=True, capture_output=True)
         subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.invalid"], check=True)
         subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test User"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "commit.gpgsign", "false"], check=True)
         subprocess.run(["git", "-C", str(repo), "add", "src/module.py"], check=True)
         subprocess.run(["git", "-C", str(repo), "commit", "-m", "Add module"], check=True, capture_output=True)
         target.unlink()
