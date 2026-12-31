@@ -74,6 +74,15 @@ class SnapshotStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Symlink"):
             plan_restore(self.project, self.store, snapshot["snapshot_id"], files=["src/a.py"])
 
+
+    def test_symlinked_store_directory_is_rejected(self):
+        self.store.mkdir()
+        outside = self.root / "outside-store"
+        outside.mkdir()
+        (self.store / "blobs").symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlink component"):
+            create_snapshot(self.project, self.store)
+
     def test_snapshot_store_must_be_external(self):
         with self.assertRaisesRegex(ValueError, "outside"):
             create_snapshot(self.project, self.project / ".backup")
