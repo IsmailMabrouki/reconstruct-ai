@@ -194,6 +194,10 @@ class SnapshotStoreTests(unittest.TestCase):
                 create_snapshot(self.project, self.store)
             with self.assertRaisesRegex(RuntimeError, "locked"):
                 garbage_collect(self.store, keep_last=1, apply=True)
+            with self.assertRaisesRegex(RuntimeError, "locked"):
+                plan_restore(self.project, self.store, next(iter((self.store / "manifests").glob("*.json"))).stem)
+            with self.assertRaisesRegex(RuntimeError, "locked"):
+                restore_snapshot(self.project, self.store, next(iter((self.store / "manifests").glob("*.json"))).stem)
 
     def test_gc_rejects_symlinked_blob_without_deleting_manifests(self):
         snap = create_snapshot(self.project, self.store)
