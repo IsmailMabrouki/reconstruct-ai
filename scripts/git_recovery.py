@@ -45,8 +45,8 @@ def repository_root(project: str | Path) -> Path:
 
 def unreachable_objects(root: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> list[dict]:
     """Return bounded metadata for unreachable objects and paths from commits."""
-    if max_bytes < 1:
-        raise ValueError("max_bytes must be positive")
+    if max_bytes < 1 or max_bytes > EXPORT_MAX_BYTES:
+        raise ValueError(f"max_bytes must be between 1 and {EXPORT_MAX_BYTES}.")
     output = _git(root, ["fsck", "--full", "--no-reflogs", "--unreachable", "--no-progress"])
     found: dict[str, dict] = {}
     object_types: dict[str, str] = {}
