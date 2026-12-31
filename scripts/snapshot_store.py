@@ -142,9 +142,25 @@ def plan_restore(project, store, snapshot_id, files=None):
         plan.append({"path": name, "exists": exists, "changed": current != item["sha256"], "current_sha256": current, "restore_sha256": item["sha256"], "size": item["size"]})
     return {"snapshot_id": snapshot_id, "project": str(project), "files": plan, "changed_count": sum(1 for x in plan if x["changed"])}
 
+def _write_json_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=".journal-", dir=str(path.parent))
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def restore_snapshot(project, store, snapshot_id, files=None, apply=False):
     plan = plan_restore(project, store, snapshot_id, files)
-    if not apply: return {"mode": "DRY_RUN", **plan, "instruction": "Review every target. Apply only after explicit approval."}
+    if not apply:
+        return {"mode": "DRY_RUN", **plan, "instruction": "Review every target. Apply only after explicit approval."}
     project, store = Path(project).expanduser().resolve(), Path(store).expanduser().resolve()
     manifest = load_snapshot(store, snapshot_id)
     tx = _store_path(store, "transactions", "restore-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
@@ -153,51 +169,248 @@ def restore_snapshot(project, store, snapshot_id, files=None, apply=False):
     staged, backups, applied = [], {}, []
     try:
         for item in plan["files"]:
-            if not item["changed"]: continue
-            dest = _target(project, safe_relative(item["path"])); dest.parent.mkdir(parents=True, exist_ok=True)
-            fd, temp_name = tempfile.mkstemp(prefix=f".{dest.name}.reconstruct-", dir=str(dest.parent)); temp = Path(temp_name)
+            if not item["changed"]:
+                continue
+            dest = _target(project, safe_relative(item["path"]))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            fd, temp_name = tempfile.mkstemp(prefix=f".{dest.name}.reconstruct-", dir=str(dest.parent))
+            temp = Path(temp_name)
             entry = manifest["files"][item["path"]]
             blob = _store_path(store, "blobs", "sha256", entry["sha256"][:2], entry["sha256"])
             try:
                 with os.fdopen(fd, "wb") as output, blob.open("rb") as source:
-                    shutil.copyfileobj(source, output, 1024 * 1024); output.flush(); os.fsync(output.fileno())
-                if _hash(temp) != entry["sha256"]: raise ValueError(f"Staged file failed hash verification: {item['path']}")
+                    shutil.copyfileobj(source, output, 1024 * 1024)
+                    output.flush()
+                    os.fsync(output.fileno())
+                if _hash(temp) != entry["sha256"]:
+                    raise ValueError(f"Staged file failed hash verification: {item['path']}")
                 os.chmod(temp, entry["mode"])
             except Exception:
-                temp.unlink(missing_ok=True); raise
-            staged.append((item["path"], dest, temp, item["exists"], item["current_sha256"]))
-        for name, dest, _, expected_exists, expected_hash in staged:
+                temp.unlink(missing_ok=True)
+                raise
+            staged.append((item["path"], dest, temp, item["exists"], item["current_sha256"], entry["sha256"]))
+        for name, dest, _, expected_exists, expected_hash, _ in staged:
             if dest.exists() != expected_exists or (expected_exists and (not dest.is_file() or _hash(dest) != expected_hash)):
                 raise RuntimeError(f"Destination changed after restore preview: {name}")
             if expected_exists:
-                backup = tx / "backup" / Path(*safe_relative(name).parts); backup.parent.mkdir(parents=True, exist_ok=True)
+                backup = tx / "backup" / Path(*safe_relative(name).parts)
+                backup.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(dest, backup)
                 if _hash(backup) != expected_hash:
                     raise RuntimeError(f"Destination changed while its backup was being created: {name}")
                 backups[name] = backup
-        journal = {"snapshot_id": snapshot_id, "targets": [x[0] for x in staged], "backups": {k: str(v) for k, v in backups.items()}, "state": "applying"}
-        (tx / "journal.json").write_text(json.dumps(journal, indent=2) + "\n", encoding="utf-8")
-        for name, dest, temp, expected_exists, expected_hash in staged:
+        records = []
+        for name, _, _, before_exists, before_hash, after_hash in staged:
+            backup = backups.get(name)
+            records.append({
+                "path": name,
+                "before_exists": before_exists,
+                "before_sha256": before_hash,
+                "after_sha256": after_hash,
+                "backup": backup.relative_to(tx).as_posix() if backup else None,
+            })
+        journal = {
+            "transaction_id": tx.name,
+            "project_root": str(project),
+            "snapshot_id": snapshot_id,
+            "targets": [x[0] for x in staged],
+            "records": records,
+            "state": "applying",
+            "undo_state": "available",
+        }
+        _write_json_atomic(tx / "journal.json", journal)
+        for name, dest, temp, expected_exists, expected_hash, _ in staged:
             _target(project, safe_relative(name))
             if dest.exists() != expected_exists or (expected_exists and (not dest.is_file() or _hash(dest) != expected_hash)):
                 raise RuntimeError(f"Destination changed immediately before replacement: {name}")
-            os.replace(temp, dest); applied.append((name, dest))
+            os.replace(temp, dest)
+            applied.append((name, dest))
         journal["state"] = "committed"
-        (tx / "journal.json").write_text(json.dumps(journal, indent=2) + "\n", encoding="utf-8")
+        journal["committed_at"] = datetime.now(timezone.utc).isoformat()
+        _write_json_atomic(tx / "journal.json", journal)
     except Exception as exc:
         errors = []
         for name, dest in reversed(applied):
             try:
                 backup = backups.get(name)
-                if backup is None: dest.unlink(missing_ok=True)
+                if backup is None:
+                    dest.unlink(missing_ok=True)
                 else:
-                    fd, temp_name = tempfile.mkstemp(prefix=f".{dest.name}.rollback-", dir=str(dest.parent)); os.close(fd)
+                    fd, temp_name = tempfile.mkstemp(prefix=f".{dest.name}.rollback-", dir=str(dest.parent))
+                    os.close(fd)
                     temp = Path(temp_name)
-                    try: shutil.copy2(backup, temp); os.replace(temp, dest)
-                    finally: temp.unlink(missing_ok=True)
-            except Exception as rollback_exc: errors.append(f"{name}: {rollback_exc}")
-        for _, _, temp, _, _ in staged: temp.unlink(missing_ok=True)
-        (tx / "journal.json").write_text(json.dumps({"state": "rolled_back" if not errors else "rollback_incomplete", "error": str(exc), "rollback_errors": errors}, indent=2) + "\n", encoding="utf-8")
+                    try:
+                        shutil.copy2(backup, temp)
+                        os.replace(temp, dest)
+                    finally:
+                        temp.unlink(missing_ok=True)
+            except Exception as rollback_exc:
+                errors.append(f"{name}: {rollback_exc}")
+        for _, _, temp, _, _, _ in staged:
+            temp.unlink(missing_ok=True)
+        _write_json_atomic(tx / "journal.json", {
+            "transaction_id": tx.name,
+            "project_root": str(project),
+            "snapshot_id": snapshot_id,
+            "targets": [x[0] for x in staged],
+            "state": "rolled_back" if not errors else "rollback_incomplete",
+            "error": str(exc),
+            "rollback_errors": errors,
+        })
         raise RuntimeError(f"Restore failed: {exc}; rollback errors: {errors}; transaction: {tx}") from exc
-    for _, _, temp, _, _ in staged: temp.unlink(missing_ok=True)
-    return {"mode": "APPLIED", **plan, "transaction": str(tx), "restored_count": len(applied), "backup_count": len(backups), "note": "Sequential replacements with rollback on detected failure; not crash-atomic."}
+    for _, _, temp, _, _, _ in staged:
+        temp.unlink(missing_ok=True)
+    return {
+        "mode": "APPLIED",
+        **plan,
+        "transaction_id": tx.name,
+        "transaction": str(tx),
+        "restored_count": len(applied),
+        "backup_count": len(backups),
+        "undo_available": True,
+        "note": "Sequential replacements with rollback on detected failure; not crash-atomic.",
+    }
+
+
+def plan_undo_restore(project, store, transaction_id):
+    project, store = Path(project).expanduser().resolve(), Path(store).expanduser().resolve()
+    if not isinstance(transaction_id, str) or not transaction_id.startswith("restore-") or "/" in transaction_id or "\\" in transaction_id:
+        raise ValueError("Invalid restore transaction identifier.")
+    tx = _store_path(store, "transactions", transaction_id)
+    journal_path = _store_path(store, "transactions", transaction_id, "journal.json")
+    if not journal_path.is_file():
+        raise ValueError(f"Restore transaction journal not found: {transaction_id}")
+    journal = json.loads(journal_path.read_text(encoding="utf-8"))
+    if journal.get("transaction_id") != transaction_id or journal.get("state") != "committed":
+        raise ValueError("Only a committed restore transaction can be undone.")
+    if journal.get("undo_state", "available") != "available":
+        raise ValueError("This restore transaction has already been undone or is not eligible for undo.")
+    if Path(journal.get("project_root", "")).resolve() != project:
+        raise ValueError("Restore transaction belongs to a different project root.")
+    records = journal.get("records")
+    if not isinstance(records, list) or not records:
+        raise ValueError("Transaction does not contain safe undo metadata; manual recovery is required.")
+    plan = []
+    seen = set()
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError("Invalid restore transaction record.")
+        name = safe_relative(record.get("path")).as_posix()
+        if name in seen:
+            raise ValueError(f"Duplicate transaction path: {name}")
+        seen.add(name)
+        before_exists = record.get("before_exists")
+        before_hash = record.get("before_sha256")
+        after_hash = record.get("after_sha256")
+        if not isinstance(before_exists, bool):
+            raise ValueError(f"Invalid pre-restore existence flag: {name}")
+        for label, digest in (("before", before_hash), ("after", after_hash)):
+            if digest is not None and (not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+                raise ValueError(f"Invalid {label}-restore hash: {name}")
+        if before_exists and before_hash is None:
+            raise ValueError(f"Missing pre-restore hash: {name}")
+        destination = _target(project, safe_relative(name))
+        if not destination.is_file() or destination.is_symlink():
+            raise ValueError(f"Restored target is missing or unsafe; refusing undo: {name}")
+        current_hash = _hash(destination)
+        if current_hash != after_hash:
+            raise ValueError(f"Target changed after restore; refusing to overwrite it: {name}")
+        backup = None
+        if before_exists:
+            backup_rel = safe_relative(record.get("backup"))
+            backup = _store_path(tx, *backup_rel.parts)
+            if not backup.is_file() or backup.is_symlink() or _hash(backup) != before_hash:
+                raise ValueError(f"Pre-restore backup is missing or corrupt: {name}")
+        plan.append({
+            "path": name,
+            "current_sha256": current_hash,
+            "undo_to_exists": before_exists,
+            "undo_to_sha256": before_hash,
+            "backup": backup,
+        })
+    return {"transaction_id": transaction_id, "project": str(project), "files": plan, "changed_count": len(plan)}
+
+
+def undo_restore(project, store, transaction_id, apply=False):
+    plan = plan_undo_restore(project, store, transaction_id)
+    if not apply:
+        return {
+            "mode": "DRY_RUN_UNDO",
+            "transaction_id": transaction_id,
+            "project": plan["project"],
+            "files": [{k: v for k, v in item.items() if k != "backup"} for item in plan["files"]],
+            "changed_count": plan["changed_count"],
+            "instruction": "Review every target. Apply only after explicit approval.",
+        }
+    project, store = Path(project).expanduser().resolve(), Path(store).expanduser().resolve()
+    tx = _store_path(store, "transactions", transaction_id)
+    journal_path = _store_path(store, "transactions", transaction_id, "journal.json")
+    journal = json.loads(journal_path.read_text(encoding="utf-8"))
+    staged, rollback_copies, applied = [], {}, []
+    try:
+        for item in plan["files"]:
+            dest = _target(project, safe_relative(item["path"]))
+            fd, temp_name = tempfile.mkstemp(prefix=f".{dest.name}.undo-", dir=str(dest.parent))
+            temp = Path(temp_name)
+            try:
+                if item["undo_to_exists"]:
+                    shutil.copy2(item["backup"], temp)
+                    if _hash(temp) != item["undo_to_sha256"]:
+                        raise ValueError(f"Undo staging hash mismatch: {item['path']}")
+                else:
+                    temp.unlink(missing_ok=True)
+                staged.append((item, dest, temp))
+            except Exception:
+                temp.unlink(missing_ok=True)
+                raise
+        for item, dest, _ in staged:
+            if not dest.is_file() or _hash(dest) != item["current_sha256"]:
+                raise RuntimeError(f"Target changed after undo preview: {item['path']}")
+            rollback = tx / "undo-rollback" / Path(*safe_relative(item["path"]).parts)
+            rollback.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(dest, rollback)
+            if _hash(rollback) != item["current_sha256"]:
+                raise RuntimeError(f"Could not safely stage undo rollback copy: {item['path']}")
+            rollback_copies[item["path"]] = rollback
+        journal["undo_state"] = "applying"
+        _write_json_atomic(journal_path, journal)
+        for item, dest, temp in staged:
+            if not dest.is_file() or _hash(dest) != item["current_sha256"]:
+                raise RuntimeError(f"Target changed immediately before undo replacement: {item['path']}")
+            if item["undo_to_exists"]:
+                os.replace(temp, dest)
+            else:
+                dest.unlink()
+            applied.append((item, dest))
+        journal["undo_state"] = "undone"
+        journal["undone_at"] = datetime.now(timezone.utc).isoformat()
+        _write_json_atomic(journal_path, journal)
+    except Exception as exc:
+        errors = []
+        for item, dest in reversed(applied):
+            try:
+                rollback = rollback_copies[item["path"]]
+                fd, temp_name = tempfile.mkstemp(prefix=f".{dest.name}.undo-rollback-", dir=str(dest.parent))
+                os.close(fd)
+                temp = Path(temp_name)
+                try:
+                    shutil.copy2(rollback, temp)
+                    os.replace(temp, dest)
+                finally:
+                    temp.unlink(missing_ok=True)
+            except Exception as rollback_exc:
+                errors.append(f"{item['path']}: {rollback_exc}")
+        journal["undo_state"] = "available" if not errors else "undo_rollback_incomplete"
+        journal["undo_error"] = str(exc)
+        journal["undo_rollback_errors"] = errors
+        _write_json_atomic(journal_path, journal)
+        raise RuntimeError(f"Undo failed: {exc}; rollback errors: {errors}; transaction: {tx}") from exc
+    for _, _, temp in staged:
+        temp.unlink(missing_ok=True)
+    return {
+        "mode": "UNDONE",
+        "transaction_id": transaction_id,
+        "undone_count": len(applied),
+        "rollback_copies": len(rollback_copies),
+        "note": "Undo is sequential with rollback on detected failure; not crash-atomic.",
+    }
