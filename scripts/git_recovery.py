@@ -13,16 +13,17 @@ import re
 import subprocess
 from pathlib import Path
 
-OID_RE = re.compile(r"^[0-9a-fA-F]{40,64}$")
+OID_RE = re.compile(r"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 EXPORT_MAX_BYTES = 25 * 1024 * 1024
 
 
-def _git(root: Path, args: list[str], *, timeout: int = 60, binary: bool = False):
+def _git(root: Path, args: list[str], *, timeout: int = 60, binary: bool = False, input_data: bytes | None = None):
     result = subprocess.run(
         ["git", "-C", str(root), *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        input=input_data,
         timeout=timeout,
         check=False,
     )
@@ -48,23 +49,37 @@ def unreachable_objects(root: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> list[
         raise ValueError("max_bytes must be positive")
     output = _git(root, ["fsck", "--full", "--no-reflogs", "--unreachable", "--no-progress"])
     found: dict[str, dict] = {}
+    object_types: dict[str, str] = {}
+    object_ids = []
     for line in output.splitlines():
         parts = line.split()
         if len(parts) != 3 or parts[0] not in {"unreachable", "dangling"}:
             continue
         kind, oid = parts[1], parts[2].lower()
-        if kind not in {"blob", "commit", "tree", "tag"} or not OID_RE.fullmatch(oid):
-            continue
-        size_text = _git(root, ["cat-file", "-s", oid]).strip()
-        try:
-            size = int(size_text)
-        except ValueError:
-            continue
-        if size < 0:
-            continue
-        found[oid] = {"oid": oid, "type": kind, "size": size, "paths": []}
+        if kind in {"blob", "commit", "tree", "tag"} and OID_RE.fullmatch(oid):
+            object_types[oid] = kind
+            object_ids.append(oid)
+
+    # Batch metadata lookup avoids spawning one Git process per object.
+    sizes: dict[str, int] = {}
+    if object_ids:
+        checked = _git(
+            root, ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+            input_data=("\n".join(sorted(set(object_ids))) + "\n").encode("ascii"),
+        )
+        for line in checked.splitlines():
+            fields = line.split()
+            if len(fields) == 3 and fields[1] in {"blob", "commit", "tree", "tag"}:
+                try:
+                    sizes[fields[0].lower()] = int(fields[2])
+                except ValueError:
+                    continue
+    for oid, kind in object_types.items():
+        if oid in sizes:
+            found[oid] = {"oid": oid, "type": kind, "size": sizes[oid], "paths": []}
 
     # A dangling commit can identify exact historical filenames for its blobs.
+    missing_blob_ids: set[str] = set()
     for item in list(found.values()):
         if item["type"] != "commit":
             continue
@@ -79,22 +94,31 @@ def unreachable_objects(root: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> list[
             blob_oid = fields[2].lower()
             blob = found.get(blob_oid)
             if blob is None:
-                size_text = _git(root, ["cat-file", "-s", blob_oid]).strip()
-                try:
-                    size = int(size_text)
-                except ValueError:
-                    continue
-                blob = {"oid": blob_oid, "type": "blob", "size": size, "paths": []}
+                blob = {"oid": blob_oid, "type": "blob", "size": None, "paths": []}
                 found[blob_oid] = blob
+                missing_blob_ids.add(blob_oid)
             path = os.fsdecode(raw_path)
             if path not in blob["paths"]:
                 blob["paths"].append(path)
             if item["oid"] not in blob.setdefault("commits", []):
                 blob["commits"].append(item["oid"])
 
+    if missing_blob_ids:
+        checked = _git(
+            root, ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+            input_data=("\n".join(sorted(missing_blob_ids)) + "\n").encode("ascii"),
+        )
+        for line in checked.splitlines():
+            fields = line.split()
+            if len(fields) == 3 and fields[1] == "blob":
+                try:
+                    found[fields[0].lower()]["size"] = int(fields[2])
+                except (ValueError, KeyError):
+                    continue
+
     candidates = []
     for item in found.values():
-        if item["type"] != "blob":
+        if item["type"] != "blob" or item["size"] is None:
             continue
         item["paths"].sort()
         item["recoverable"] = item["size"] <= max_bytes
