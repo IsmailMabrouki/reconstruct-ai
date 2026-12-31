@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Safe project snapshot and comparison helper for Reconstruct AI.
+"""Safety-first project snapshot and single-file restore helper.
 
-Uses only the Python standard library. It never deletes files. Restore is
-preview-only unless --apply is explicitly provided.
+Python standard library only. Inspection, snapshot, and comparison are
+non-destructive. Restore is dry-run unless --apply is explicitly supplied.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+FORMAT = "reconstruct-ai-snapshot-v1"
 SKIP_DIRS = {
     ".git", ".hg", ".svn", ".reconstruct", "__pycache__", ".pytest_cache",
     ".mypy_cache", ".ruff_cache", ".next", ".nuxt", ".gradle", ".idea",
@@ -24,71 +25,70 @@ SKIP_DIRS = {
 }
 SKIP_FILES = {".DS_Store", "Thumbs.db"}
 SKIP_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"}
-SKIP_SECRET_NAMES = {"credentials.json", "service-account.json", "secrets.json"}
+SKIP_SECRET_NAMES = {
+    "credentials.json", "service-account.json", "service_account.json",
+    "secrets.json", ".netrc", ".pypirc",
+}
 MARKERS = {
-    "package.json": "Node.js / JavaScript / TypeScript",
-    "pnpm-lock.yaml": "pnpm",
-    "yarn.lock": "Yarn",
-    "package-lock.json": "npm",
-    "pyproject.toml": "Python",
-    "requirements.txt": "Python",
-    "Pipfile": "Python",
-    "Cargo.toml": "Rust",
-    "go.mod": "Go",
-    "pom.xml": "Java / Maven",
-    "build.gradle": "Java / Kotlin / Gradle",
-    "build.gradle.kts": "Kotlin / Gradle",
-    "settings.gradle.kts": "Gradle",
-    "pubspec.yaml": "Flutter / Dart",
-    "*.sln": ".NET solution",
-    "composer.json": "PHP / Composer",
-    "Gemfile": "Ruby",
-    "mix.exs": "Elixir",
+    "package.json": "Node.js / JavaScript / TypeScript", "pnpm-lock.yaml": "pnpm",
+    "yarn.lock": "Yarn", "package-lock.json": "npm", "pyproject.toml": "Python",
+    "requirements.txt": "Python", "Pipfile": "Python", "Cargo.toml": "Rust",
+    "go.mod": "Go", "pom.xml": "Java / Maven", "build.gradle": "Java / Kotlin / Gradle",
+    "build.gradle.kts": "Kotlin / Gradle", "settings.gradle.kts": "Gradle",
+    "pubspec.yaml": "Flutter / Dart", "*.sln": ".NET solution",
+    "composer.json": "PHP / Composer", "Gemfile": "Ruby", "mix.exs": "Elixir",
     "Package.swift": "Swift",
 }
 
+
 def sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 
 def safe_rel(value: str) -> PurePosixPath:
-    p = PurePosixPath(value.replace("\\", "/"))
-    if p.is_absolute() or not p.parts or any(part in ("", ".", "..") for part in p.parts):
+    path = PurePosixPath(value.replace("\\", "/"))
+    if path.is_absolute() or not path.parts or any(part in ("", ".", "..") for part in path.parts):
         raise ValueError("File path must be a safe project-relative path.")
-    return p
+    return path
+
+
+def is_secret_name(name: str) -> bool:
+    lowered = name.lower()
+    return (
+        lowered in SKIP_SECRET_NAMES
+        or (lowered.startswith(".env") and lowered not in {".env.example", ".env.template"})
+        or Path(lowered).suffix in SKIP_SUFFIXES
+    )
+
 
 def iter_files(project: Path):
     for current, dirs, files in os.walk(project, topdown=True, followlinks=False):
         current_path = Path(current)
-        dirs[:] = sorted(
-            d for d in dirs
-            if d not in SKIP_DIRS and not (current_path / d).is_symlink()
-        )
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (current_path / d).is_symlink())
         for name in sorted(files):
-            lower_name = name.lower()
-            if (
-                name in SKIP_FILES
-                or (lower_name.startswith(".env") and lower_name not in {".env.example", ".env.template"})
-                or Path(lower_name).suffix in SKIP_SUFFIXES
-                or lower_name in SKIP_SECRET_NAMES
-            ):
-                continue
             path = current_path / name
-            if path.is_symlink() or not path.is_file():
+            if name in SKIP_FILES or is_secret_name(name) or path.is_symlink() or not path.is_file():
                 continue
             yield path
 
+
 def load_manifest(snapshot: Path):
     manifest_path = snapshot / "manifest.json"
-    if not manifest_path.is_file():
-        raise ValueError(f"Snapshot manifest not found: {manifest_path}")
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        raise ValueError(f"Snapshot manifest not found or unsafe: {manifest_path}")
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if data.get("format") != "reconstruct-ai-snapshot-v1":
+    if data.get("format") != FORMAT or not isinstance(data.get("files"), dict):
         raise ValueError("Unsupported or invalid snapshot format.")
+    for name, digest in data["files"].items():
+        safe_rel(name)
+        if not isinstance(digest, str) or len(digest) != 64:
+            raise ValueError(f"Invalid hash entry in snapshot manifest: {name}")
     return data
+
 
 def cmd_inspect(args):
     project = Path(args.project).expanduser().resolve()
@@ -96,11 +96,12 @@ def cmd_inspect(args):
         raise SystemExit(f"Project directory does not exist: {project}")
     files = list(iter_files(project))
     markers = []
-    root_names = {p.name for p in project.iterdir()}
+    root_entries = list(project.iterdir())
+    root_names = {entry.name for entry in root_entries}
     for marker, label in MARKERS.items():
         if marker.startswith("*."):
             suffix = marker[1:]
-            if any(p.name.endswith(suffix) for p in project.iterdir()):
+            if any(entry.name.endswith(suffix) and not entry.is_symlink() for entry in root_entries):
                 markers.append(label)
         elif marker in root_names:
             markers.append(label)
@@ -109,145 +110,142 @@ def cmd_inspect(args):
         try:
             result = subprocess.run(
                 ["git", "-C", str(project), "status", "--short", "--branch"],
-                capture_output=True, text=True, timeout=10, check=False
+                capture_output=True, text=True, timeout=10, check=False,
             )
             git_status = result.stdout.strip() if result.returncode == 0 else "Git status unavailable"
         except (OSError, subprocess.TimeoutExpired):
             git_status = "Git status unavailable"
     print(json.dumps({
-        "project": str(project),
-        "file_count": len(files),
-        "project_types": sorted(set(markers)),
-        "git_status": git_status,
-        "note": "File contents and secret values were not read or printed."
+        "project": str(project), "file_count": len(files),
+        "project_types": sorted(set(markers)), "git_status": git_status,
+        "note": "File contents and secret values were not printed. Secret filtering is heuristic.",
     }, indent=2))
+
 
 def cmd_snapshot(args):
     project = Path(args.project).expanduser().resolve()
     if not project.is_dir():
         raise SystemExit(f"Project directory does not exist: {project}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    base = Path(args.output).expanduser().resolve() if args.output else project / ".reconstruct" / "snapshots"
-    snapshot = base / f"snapshot-{stamp}"
+    parent = Path(args.output).expanduser().resolve() if args.output else project / ".reconstruct" / "snapshots"
+    if args.output and (parent == project or project in parent.parents or parent in project.parents):
+        raise SystemExit("Custom snapshot parent must be outside the project directory.")
+    snapshot = parent / f"snapshot-{stamp}"
     snapshot.mkdir(parents=True, exist_ok=False)
     entries = {}
-    try:
-        for source in iter_files(project):
-            rel = source.relative_to(project)
-            dest = snapshot / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, dest)
-            entries[rel.as_posix()] = sha256(dest)
-        manifest = {
-            "format": "reconstruct-ai-snapshot-v1",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "project_root": str(project),
-            "file_count": len(entries),
-            "files": entries,
-            "excluded_directories": sorted(SKIP_DIRS),
-        }
-        (snapshot / "manifest.json").write_text(
-            json.dumps(manifest, indent=2), encoding="utf-8"
-        )
-    except Exception:
-        # Leave partial snapshot for inspection; never delete automatically.
-        raise
-    print(json.dumps({
-        "snapshot": str(snapshot),
-        "file_count": len(entries),
-        "manifest": str(snapshot / "manifest.json")
-    }, indent=2))
+    for source in iter_files(project):
+        rel = source.relative_to(project)
+        destination = snapshot / rel
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        entries[rel.as_posix()] = sha256(destination)
+    manifest = {
+        "format": FORMAT, "created_at": datetime.now(timezone.utc).isoformat(),
+        "project_root": str(project), "file_count": len(entries), "files": entries,
+        "excluded_directories": sorted(SKIP_DIRS),
+    }
+    manifest_path = snapshot / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"snapshot": str(snapshot), "file_count": len(entries), "manifest": str(manifest_path)}, indent=2))
+
 
 def cmd_compare(args):
     project = Path(args.project).expanduser().resolve()
     snapshot = Path(args.snapshot).expanduser().resolve()
-    manifest = load_manifest(snapshot)
-    expected = manifest["files"]
-    current = {}
-    for path in iter_files(project):
-        current[path.relative_to(project).as_posix()] = sha256(path)
+    if not project.is_dir() or not snapshot.is_dir():
+        raise SystemExit("Project and snapshot must both be directories.")
+    expected = load_manifest(snapshot)["files"]
+    current = {p.relative_to(project).as_posix(): sha256(p) for p in iter_files(project)}
     expected_names, current_names = set(expected), set(current)
     added = sorted(current_names - expected_names)
     missing = sorted(expected_names - current_names)
-    modified = sorted(k for k in expected_names & current_names if expected[k] != current[k])
+    modified = sorted(name for name in expected_names & current_names if expected[name] != current[name])
     print(json.dumps({
-        "snapshot": str(snapshot),
-        "project": str(project),
-        "added_since_snapshot": added,
-        "modified_since_snapshot": modified,
+        "snapshot": str(snapshot), "project": str(project),
+        "added_since_snapshot": added, "modified_since_snapshot": modified,
         "missing_from_project": missing,
-        "counts": {"added": len(added), "modified": len(modified), "missing": len(missing)}
+        "counts": {"added": len(added), "modified": len(modified), "missing": len(missing)},
     }, indent=2))
+
 
 def cmd_restore(args):
     project = Path(args.project).expanduser().resolve()
     snapshot = Path(args.snapshot).expanduser().resolve()
+    if not project.is_dir() or not snapshot.is_dir():
+        raise SystemExit("Project and snapshot must both be directories.")
     rel = safe_rel(args.file)
-    manifest = load_manifest(snapshot)
     key = rel.as_posix()
+    manifest = load_manifest(snapshot)
     if key not in manifest["files"]:
         raise SystemExit(f"File is not present in snapshot manifest: {key}")
-    source = (snapshot / Path(*rel.parts)).resolve()
+    source_candidate = snapshot.joinpath(*rel.parts)
+    destination_candidate = project.joinpath(*rel.parts)
+    if source_candidate.is_symlink() or destination_candidate.is_symlink():
+        raise SystemExit("Symlink source or destination is not supported; refusing restore.")
+    source = source_candidate.resolve()
+    destination = destination_candidate.resolve()
+    if snapshot not in source.parents or project not in destination.parents:
+        raise SystemExit("Resolved source or destination escapes its root.")
     if not source.is_file() or sha256(source) != manifest["files"][key]:
         raise SystemExit("Snapshot file is missing or its hash does not match the manifest.")
-    destination = (project / Path(*rel.parts)).resolve()
-    if project not in destination.parents:
-        raise SystemExit("Destination escapes the project directory.")
+    if destination.exists() and not destination.is_file():
+        raise SystemExit("Destination exists but is not a regular file; refusing.")
     if not args.apply:
         print(json.dumps({
-            "mode": "DRY RUN",
-            "would_restore": key,
-            "from_snapshot": str(source),
-            "to_project": str(destination),
-            "existing_destination": destination.exists(),
-            "instruction": "Review this plan. Re-run with --apply only after explicit approval."
+            "mode": "DRY RUN", "would_restore": key, "from_snapshot": str(source),
+            "to_project": str(destination), "existing_destination": destination.exists(),
+            "source_sha256": sha256(source),
+            "instruction": "Review this plan. Re-run with --apply only after explicit approval.",
         }, indent=2))
         return
     destination.parent.mkdir(parents=True, exist_ok=True)
+    backup = None
     if destination.exists():
-        if not destination.is_file():
-            raise SystemExit("Destination exists but is not a regular file; refusing.")
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         backup = project / ".reconstruct" / "pre-restore" / stamp / Path(*rel.parts)
         backup.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(destination, backup)
-    else:
-        backup = None
-    shutil.copy2(source, destination)
+    temporary = destination.with_name(destination.name + ".reconstruct-tmp")
+    try:
+        shutil.copy2(source, temporary)
+        os.replace(temporary, destination)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
     print(json.dumps({
-        "mode": "APPLIED",
-        "restored": key,
+        "mode": "APPLIED", "restored": key,
         "backup_of_previous_destination": str(backup) if backup else None,
-        "destination": str(destination),
-        "sha256": sha256(destination)
+        "destination": str(destination), "sha256": sha256(destination),
     }, indent=2))
 
-def main():
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Safe snapshot and recovery helper.")
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("inspect")
-    p.add_argument("--project", required=True)
-    p.set_defaults(func=cmd_inspect)
-    p = sub.add_parser("snapshot")
-    p.add_argument("--project", required=True)
-    p.add_argument("--output", help="Snapshot parent directory; use a location outside the project for stronger protection.")
-    p.set_defaults(func=cmd_snapshot)
-    p = sub.add_parser("compare")
-    p.add_argument("--project", required=True)
-    p.add_argument("--snapshot", required=True)
-    p.set_defaults(func=cmd_compare)
-    p = sub.add_parser("restore")
-    p.add_argument("--project", required=True)
-    p.add_argument("--snapshot", required=True)
-    p.add_argument("--file", required=True, help="Project-relative path of one file.")
-    p.add_argument("--apply", action="store_true", help="Actually restore; default is dry-run.")
-    p.set_defaults(func=cmd_restore)
-    args = parser.parse_args()
+    inspect = sub.add_parser("inspect", help="Read-only project inventory")
+    inspect.add_argument("--project", required=True)
+    inspect.set_defaults(func=cmd_inspect)
+    snapshot = sub.add_parser("snapshot", help="Create a filtered snapshot")
+    snapshot.add_argument("--project", required=True)
+    snapshot.add_argument("--output", help="Snapshot parent directory outside the project")
+    snapshot.set_defaults(func=cmd_snapshot)
+    compare = sub.add_parser("compare", help="Compare project files with a snapshot")
+    compare.add_argument("--project", required=True)
+    compare.add_argument("--snapshot", required=True)
+    compare.set_defaults(func=cmd_compare)
+    restore = sub.add_parser("restore", help="Dry-run or apply a single-file restore")
+    restore.add_argument("--project", required=True)
+    restore.add_argument("--snapshot", required=True)
+    restore.add_argument("--file", required=True, help="Project-relative path of one file")
+    restore.add_argument("--apply", action="store_true", help="Actually restore; default is dry-run")
+    restore.set_defaults(func=cmd_restore)
+    args = parser.parse_args(argv)
     try:
         args.func(args)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         raise SystemExit(2)
+
 
 if __name__ == "__main__":
     main()
