@@ -132,10 +132,14 @@ def export_blob(project: str | Path, oid: str, output: str | Path) -> dict:
     if not isinstance(oid, str) or not OID_RE.fullmatch(oid):
         raise ValueError("A valid full Git object ID is required.")
     root = repository_root(project)
+    candidates = unreachable_objects(root, max_bytes=EXPORT_MAX_BYTES)
+    if not any(item["oid"] == oid.lower() for item in candidates):
+        raise ValueError("Object is not an identified unreachable Git blob; refusing export.")
     destination = Path(output).expanduser().absolute()
     resolved_parent = destination.parent.resolve()
     if resolved_parent == root or root in resolved_parent.parents:
         raise ValueError("Recovery export must be outside the Git repository.")
+    destination = resolved_parent / destination.name
     if destination.exists() or destination.is_symlink():
         raise ValueError(f"Refusing to overwrite existing export path: {destination}")
     kind = _git(root, ["cat-file", "-t", oid.lower()]).strip()
