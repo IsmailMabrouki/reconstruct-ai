@@ -157,7 +157,7 @@ def restore_snapshot(project, store, snapshot_id, files=None, apply=False):
             dest = _target(project, safe_relative(item["path"])); dest.parent.mkdir(parents=True, exist_ok=True)
             fd, temp_name = tempfile.mkstemp(prefix=f".{dest.name}.reconstruct-", dir=str(dest.parent)); temp = Path(temp_name)
             entry = manifest["files"][item["path"]]
-            blob = store / "blobs" / "sha256" / entry["sha256"][:2] / entry["sha256"]
+            blob = _store_path(store, "blobs", "sha256", entry["sha256"][:2], entry["sha256"])
             try:
                 with os.fdopen(fd, "wb") as output, blob.open("rb") as source:
                     shutil.copyfileobj(source, output, 1024 * 1024); output.flush(); os.fsync(output.fileno())
