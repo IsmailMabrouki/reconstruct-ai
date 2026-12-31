@@ -34,7 +34,9 @@ From the repository root:
 
 ```bash
 python scripts/reconstruct.py inspect --project .
-python scripts/reconstruct.py snapshot --project .  # external OS state directory by default
+python scripts/reconstruct.py snapshot --project .  # legacy full-copy snapshot
+python scripts/reconstruct.py snapshot-cas --project .  # deduplicated content-addressed snapshot
+python scripts/reconstruct.py restore-cas --project . --snapshot SNAPSHOT_ID  # multi-file dry-run
 python scripts/reconstruct.py snapshot --project . --output ../reconstruct-snapshots
 python scripts/reconstruct.py compare --project . --snapshot ../reconstruct-snapshots/snapshot-TIMESTAMP
 python scripts/reconstruct.py git-audit --project . --file src/module.py
@@ -49,7 +51,9 @@ For Claude Code, configure the included `PreToolUse` hook to checkpoint before f
 
 Follow [the Claude Code hook setup](../references/claude-code-hooks.md) and merge the [example settings entry](../references/claude-code-hooks.example.json) into your existing settings. Test it in a disposable project before relying on it.
 
-The hook is deliberately conservative: every matched Bash call creates a full snapshot, including commands that turn out to be read-only. The first implementation is not incremental, and a failed snapshot blocks the matched tool call. Snapshots are outside the project by default but usually remain on the same machine/drive; configure `RECONSTRUCT_AI_SNAPSHOT_HOME` for a separately backed-up volume. This is not a substitute for remote backups.
+The hook is deliberately conservative: every matched Bash call creates a checkpoint, including commands that turn out to be read-only. It hashes eligible files but stores only new unique content blobs, reusing unchanged content across checkpoints. A failed checkpoint blocks the matched tool call. Snapshots are outside the project by default but usually remain on the same machine/drive; configure `RECONSTRUCT_AI_SNAPSHOT_HOME` for a separately backed-up volume. This is not a substitute for remote backups.
+
+For a multi-file restore, use `restore-cas` first without `--apply` to review every target. Add `--apply` only after approval. The helper stages and verifies all blobs, backs up existing targets outside the project, and attempts rollback if a detected replacement error occurs. Replacements are sequential, not crash-atomic. See [helper usage](../references/helper-usage.md) for details.
 
 ### Interpreting git-audit
 
