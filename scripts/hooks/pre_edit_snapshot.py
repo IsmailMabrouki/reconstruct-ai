@@ -17,7 +17,8 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from scripts.reconstruct import create_snapshot  # noqa: E402
+from scripts.reconstruct import default_snapshot_parent  # noqa: E402
+from scripts.snapshot_store import create_snapshot as create_cas_snapshot  # noqa: E402
 
 MUTATING_TOOLS = {
     "Edit",
@@ -47,13 +48,16 @@ def handle_event(payload: dict) -> dict:
         return {"status": "skipped", "reason": f"Tool {tool_name!r} is not configured for snapshots."}
     cwd = payload.get("cwd") or os.getcwd()
     project = find_project_root(cwd)
-    report = create_snapshot(project)
+    store = default_snapshot_parent(project)
+    report = create_cas_snapshot(project, store)
     return {
         "status": "saved",
         "tool_name": tool_name,
         "project": str(project),
-        "snapshot": report["snapshot"],
+        "snapshot_id": report["snapshot_id"],
+        "store": report["store"],
         "file_count": report["file_count"],
+        "unique_blob_bytes_written": report["unique_blob_bytes_written"],
     }
 
 
@@ -68,8 +72,9 @@ def main() -> int:
     if result["status"] == "saved":
         print(
             "Reconstruct AI checkpoint saved before "
-            f"{result['tool_name']}: {result['snapshot']} "
-            f"({result['file_count']} files)."
+            f"{result['tool_name']}: {result['snapshot_id']} "
+            f"({result['file_count']} files; "
+            f"{result['unique_blob_bytes_written']} new blob bytes)."
         )
     return 0
 
