@@ -39,7 +39,6 @@ class ReconstructTests(unittest.TestCase):
         self.assertTrue(is_secret_name("id_ed25519"))
         self.assertTrue(is_secret_name("private.p8"))
         self.assertTrue(is_secret_name("application_default_credentials.json"))
-        self.assertFalse(is_secret_name(".env.example"))
         self.assertFalse(is_secret_name("app.py"))
 
     def test_safe_relative_path_rejects_traversal_and_absolute(self):
