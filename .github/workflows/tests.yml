@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "feature/**", "chore/**", "fix/**"]
+    branches: ["main", "feature/**", "chore/**", "fix/**", "feat/**"]
   pull_request:
   workflow_dispatch:
 
@@ -30,10 +30,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile Python sources
-        run: python -m compileall -q scripts tests
+        run: python -m compileall -q scripts tests evals
       - name: Run unit and integration tests
         run: python -m unittest discover -s tests -v
-      - name: Verify command-line interface
+      - name: Verify command-line interfaces
         run: |
           python scripts/reconstruct.py --help
           python scripts/reconstruct.py inspect --help
@@ -43,3 +43,4 @@ jobs:
           python scripts/reconstruct.py git-audit --help
           python scripts/reconstruct.py git-recover --help
           python scripts/reconstruct.py git-extract --help
+          python evals/build_cases.py --help
