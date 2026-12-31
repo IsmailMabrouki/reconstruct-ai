@@ -385,6 +385,35 @@ def cmd_restore(args):
     }, indent=2))
 
 
+
+def cmd_snapshot_cas(args):
+    try:
+        from snapshot_store import create_snapshot
+    except ModuleNotFoundError:
+        from scripts.snapshot_store import create_snapshot
+    project = Path(args.project).expanduser().resolve()
+    store = Path(args.store).expanduser().resolve() if args.store else default_snapshot_parent(project)
+    try:
+        report = create_snapshot(project, store, args.file or None)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    print(json.dumps(report, indent=2))
+
+
+def cmd_restore_cas(args):
+    try:
+        from snapshot_store import restore_snapshot
+    except ModuleNotFoundError:
+        from scripts.snapshot_store import restore_snapshot
+    project = Path(args.project).expanduser().resolve()
+    store = Path(args.store).expanduser().resolve() if args.store else default_snapshot_parent(project)
+    try:
+        report = restore_snapshot(project, store, args.snapshot, args.file or None, args.apply)
+    except (ValueError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from exc
+    print(json.dumps(report, indent=2))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Safe snapshot and recovery helper.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -405,6 +434,18 @@ def main(argv=None):
     restore.add_argument("--file", required=True, help="Project-relative path of one file")
     restore.add_argument("--apply", action="store_true", help="Actually restore; default is dry-run")
     restore.set_defaults(func=cmd_restore)
+    snapshot_cas = sub.add_parser("snapshot-cas", help="Create a deduplicated content-addressed snapshot")
+    snapshot_cas.add_argument("--project", required=True)
+    snapshot_cas.add_argument("--store", help="External snapshot store (defaults to the OS-specific Reconstruct AI store)")
+    snapshot_cas.add_argument("--file", action="append", help="Optional project-relative file to include; repeatable")
+    snapshot_cas.set_defaults(func=cmd_snapshot_cas)
+    restore_cas = sub.add_parser("restore-cas", help="Preview or apply a multi-file content-addressed restore")
+    restore_cas.add_argument("--project", required=True)
+    restore_cas.add_argument("--store", help="External snapshot store (defaults to the OS-specific Reconstruct AI store)")
+    restore_cas.add_argument("--snapshot", required=True, help="Snapshot ID, for example snapshot-20270101T120000000000Z")
+    restore_cas.add_argument("--file", action="append", help="Optional project-relative file to restore; repeatable")
+    restore_cas.add_argument("--apply", action="store_true", help="Apply after reviewing the dry-run plan")
+    restore_cas.set_defaults(func=cmd_restore_cas)
     git_audit = sub.add_parser("git-audit", help="Read-only Git recovery-source inventory")
     git_audit.add_argument("--project", required=True)
     git_audit.add_argument("--file", help="Optional project-relative path to trace through Git history")

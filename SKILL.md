@@ -145,7 +145,9 @@ The dependency-free helper in `scripts/reconstruct.py` supports:
 - `git-audit --project PATH [--file RELATIVE_PATH]`: read-only Git path history, reflog, and unreachable-object inventory.
 - `git-recover --project PATH [--max-bytes N]`: inventory unreachable blobs, sizes, and historical paths where an unreachable commit provides them.
 - `git-extract --project PATH --oid FULL_OBJECT_ID --output NEW_PATH`: explicitly export one exact blob to a new file outside the repository; refuses overwrite and non-blob objects.
-- `snapshot --project PATH [--output PARENT]`: filtered snapshot plus SHA-256 manifest, stored outside the project by default.
+- `snapshot --project PATH [--output PARENT]`: legacy filtered full-copy snapshot plus SHA-256 manifest, stored outside the project by default.
+- `snapshot-cas --project PATH [--store PARENT] [--file RELATIVE_PATH]...`: content-addressed snapshot; unchanged file contents are deduplicated across snapshots.
+- `restore-cas --project PATH --snapshot SNAPSHOT_ID [--store PARENT] [--file RELATIVE_PATH]...`: dry-run multi-file restore; add `--apply` only after reviewing and obtaining approval. Existing files are backed up externally and detected failures trigger rollback.
 - `compare --project PATH --snapshot SNAPSHOT`: added, modified, and missing files.
 - `restore --project PATH --snapshot SNAPSHOT --file RELATIVE_PATH`: dry-run one-file restore.
 - Add `--apply` to restore only after review and explicit user approval; an existing destination is backed up first.

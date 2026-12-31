@@ -38,6 +38,8 @@ jobs:
           python scripts/reconstruct.py --help
           python scripts/reconstruct.py inspect --help
           python scripts/reconstruct.py snapshot --help
+          python scripts/reconstruct.py snapshot-cas --help
+          python scripts/reconstruct.py restore-cas --help
           python scripts/reconstruct.py compare --help
           python scripts/reconstruct.py restore --help
           python scripts/reconstruct.py git-audit --help

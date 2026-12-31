@@ -54,10 +54,10 @@ The snapshot is outside the project folder, but the default is still on the same
 ## Scope and limitations
 
 - This first adapter targets Claude Code's `PreToolUse` event only. It is not a universal agent-hook integration.
-- The hook snapshots the full eligible project before each matched tool call. It is not incremental yet; large repositories or frequent Bash calls can add latency and consume storage.
+- The hook scans and hashes the eligible project before each matched tool call, but stores only new unique content blobs. Repeated identical content is deduplicated across snapshots. Large repositories or frequent Bash calls can still add read/hash latency. The store has no automatic retention or garbage collection; monitor disk usage and preserve the store.
 - Common generated directories, symlinks, and heuristic secret-file patterns are excluded by the snapshot engine. These filters are not a complete secret detector.
 - Concurrent external processes can still modify files while a snapshot is being copied. Treat snapshots as best-effort checkpoints, not atomic filesystem transactions.
 - Snapshots do not capture every filesystem attribute, ACL, extended attribute, or open-but-unsaved editor buffer.
 - The hook protects only tool calls matched by the configured matcher. Add and test other tool names only when their event semantics are understood.
 
-Use a separate backup strategy for important work. See [helper usage](helper-usage.md) for snapshot comparison and current restore limitations.
+Use a separate backup strategy for important work. See [helper usage](helper-usage.md) for CAS snapshots, multi-file restore previews, external transaction backups, and the remaining crash-atomicity limitation.

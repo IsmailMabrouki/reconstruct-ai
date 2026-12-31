@@ -17,7 +17,7 @@ python scripts/reconstruct.py snapshot --project .
 python scripts/reconstruct.py snapshot --project . --output /safe/backup/location
 ```
 
-The default location is outside the project in the operating-system state/application-data directory, under a per-project 16-character identity: `%LOCALAPPDATA%/reconstruct-ai/snapshots/<project-id>/` on Windows, `~/Library/Application Support/reconstruct-ai/snapshots/<project-id>/` on macOS, and `$XDG_STATE_HOME/reconstruct-ai/snapshots/<project-id>/` on Linux (falling back to `~/.local/state/`). Set `RECONSTRUCT_AI_SNAPSHOT_HOME` to a dedicated directory or mounted volume to override the root. `--output` still lets you specify an explicit external parent. Each snapshot contains copied files and a SHA-256 manifest. Common generated/dependency folders and symlinks are skipped. Secret exclusions include `.env*` files except example/template files, common private-key and certificate suffixes (including `.p8`), SSH private-key names, and common credentials files such as `credentials.yaml` and cloud service-account credential files.
+The default location is outside the project in the operating-system state/application-data directory, under a per-project 16-character identity: `%LOCALAPPDATA%/reconstruct-ai/snapshots/<project-id>/` on Windows, `~/Library/Application Support/reconstruct-ai/snapshots/<project-id>/` on macOS, and `$XDG_STATE_HOME/reconstruct-ai/snapshots/<project-id>/` on Linux (falling back to `~/.local/state/`). Set `RECONSTRUCT_AI_SNAPSHOT_HOME` to a dedicated directory or mounted volume to override the root. `--output` still lets you specify an explicit external parent. Each legacy snapshot contains copied files and a SHA-256 manifest. For deduplicated snapshots, use the CAS commands below. Common generated/dependency folders and symlinks are skipped. Secret exclusions include `.env*` files except example/template files, common private-key and certificate suffixes (including `.p8`), SSH private-key names, and common credentials files such as `credentials.yaml` and cloud service-account credential files.
 
 These exclusions are heuristic, not a complete secret scanner. Review snapshots before sharing; secrets may be embedded in ordinary source files or use unexpected filenames.
 
@@ -29,6 +29,30 @@ The repository includes a Claude Code `PreToolUse` hook adapter. It snapshots be
 See [Claude Code hook setup and limitations](claude-code-hooks.md) and merge [the example settings entry](claude-code-hooks.example.json) into your existing Claude Code settings. The hook fails closed (exit code 2) when a checkpoint cannot be created, so a matched tool call should not proceed without a saved checkpoint.
 
 This first version creates a full snapshot per matched call. It is not incremental and can add latency/storage use in large projects. Use a dedicated, separately backed-up volume through `RECONSTRUCT_AI_SNAPSHOT_HOME` for stronger protection.
+
+## Deduplicated snapshots and multi-file restore
+
+Create a content-addressed snapshot (the hook uses this engine automatically):
+
+```bash
+python scripts/reconstruct.py snapshot-cas --project .
+```
+
+The command prints a snapshot ID and external store path. Set `RECONSTRUCT_AI_SNAPSHOT_HOME` to a dedicated or separately backed-up volume, or pass `--store /absolute/external/path`. Repeat `--file src/a.py` to capture selected paths only. Blobs are SHA-256 addressed and shared by later snapshots; manifests record path, content hash, mode, and size. The engine verifies source stability while copying and publishes blobs/manifests atomically. It does not automatically delete old snapshots or blobs.
+
+Preview a multi-file restore:
+
+```bash
+python scripts/reconstruct.py restore-cas --project . --snapshot SNAPSHOT_ID
+```
+
+Apply only after reviewing the complete plan and obtaining explicit approval:
+
+```bash
+python scripts/reconstruct.py restore-cas --project . --snapshot SNAPSHOT_ID --apply
+```
+
+Repeat `--file` to limit the restore. Every selected blob is hash-verified and every replacement is staged before the first project file is changed. Existing targets are backed up outside the project in a transaction directory. If a detected error occurs during replacement, the helper attempts rollback and records the outcome in `journal.json`. This is rollback-capable, sequential replacement—not crash-atomic multi-file filesystem commit. There is not yet a user-invoked undo command; transaction backups are retained under the external store for manual recovery. Keep the external store intact until you have verified the restored project and any needed backups.
 
 ## Compare
 

@@ -22,9 +22,9 @@ It prioritizes exact recovery from trustworthy history, isolates reconstruction 
 - Focused and full validation with an evidence/provenance report.
 - Read-only Git recovery audit for path history, reflogs, and unreachable objects.
 - Unreachable Git blob inventory with historical path mapping and explicit exact-byte export to a new file outside the repository.
-- External-by-default project snapshots with SHA-256 manifests and a configurable backup root.
-- Claude Code pre-tool checkpoints before file edits and Bash commands, including terminal-driven changes.
-- Conservative helper for snapshot comparisons and single-file restore previews.
+- External-by-default content-addressed snapshots with SHA-256 manifests and a configurable backup root; unchanged file contents are deduplicated across checkpoints.
+- Claude Code pre-tool checkpoints before file edits and Bash commands, including terminal-driven changes, using the incremental content store.
+- Multi-file restore previews, external pre-restore backups, and rollback journals, with explicit apply approval.
 
 ## Quick start
 
@@ -40,7 +40,16 @@ python scripts/reconstruct.py snapshot --project .
 # Or choose a snapshot parent outside the project
 python scripts/reconstruct.py snapshot --project . --output /safe/backup/location
 
-# Compare the current project with a snapshot
+# Create a deduplicated snapshot and note the printed snapshot ID
+python scripts/reconstruct.py snapshot-cas --project .
+
+# Preview a multi-file restore from that snapshot
+python scripts/reconstruct.py restore-cas --project . --snapshot SNAPSHOT_ID
+
+# Apply only after reviewing and approving the complete plan
+python scripts/reconstruct.py restore-cas --project . --snapshot SNAPSHOT_ID --apply
+
+# Compare the current project with a legacy full-copy snapshot
 python scripts/reconstruct.py compare --project . --snapshot PATH_TO_SNAPSHOT
 
 # Audit Git history, reflogs, and unreachable objects without changing the repo
@@ -63,7 +72,7 @@ When applying, an existing destination is copied to `.reconstruct/pre-restore/` 
 
 ## Automatic checkpoints with Claude Code
 
-See [Claude Code hook setup](references/claude-code-hooks.md) and [the example settings entry](references/claude-code-hooks.example.json). The first adapter checkpoints before Edit/Write/MultiEdit/NotebookEdit and Bash tool calls. It uses full snapshots per matched call and fails closed if a checkpoint cannot be created; review the latency, storage, and safety limitations before enabling it.
+See [Claude Code hook setup](references/claude-code-hooks.md) and [the example settings entry](references/claude-code-hooks.example.json). The adapter checkpoints before Edit/Write/MultiEdit/NotebookEdit and Bash tool calls. It hashes eligible files but stores only new unique content blobs, reusing unchanged content across checkpoints. It fails closed if a checkpoint cannot be created. First-time scans still read the project, and automatic retention is not yet implemented.
 
 ## How to use Reconstruct AI
 
@@ -100,7 +109,7 @@ GitHub Actions runs the unit suite on Python 3.10–3.13.
 
 ## Current status
 
-Pre-1.0 development. The helper provides project inspection, external-by-default filtered snapshots, SHA-256 comparison, guarded single-file restoration, read-only Git auditing, unreachable blob inventory, and explicit exact-byte blob export. A first Claude Code adapter creates full external snapshots before matched file-editing and Bash tool calls. Exports are written to new paths outside the repository and are never automatically applied. The agent workflow provides broader investigation and evidence-based reconstruction guidance. It does not perform filesystem forensics, reconstruct binary files, or generate missing code. Those tasks are performed through the agent workflow and appropriate project tools.
+Pre-1.0 development. The helper provides project inspection, external-by-default full-copy snapshots, content-addressed deduplicated snapshots, SHA-256 verification, guarded single-file restoration, rollback-capable multi-file restoration, read-only Git auditing, unreachable blob inventory, and explicit exact-byte blob export. A Claude Code adapter creates content-addressed external checkpoints before matched file-editing and Bash tool calls. Exports are written to new paths outside the repository and are never automatically applied. The agent workflow provides broader investigation and evidence-based reconstruction guidance. It does not perform filesystem forensics, reconstruct binary files, or generate missing code. Those tasks are performed through the agent workflow and appropriate project tools.
 
 See the [User Guide](docs/USER-GUIDE.md), [roadmap](docs/ROADMAP.md), [test plan](TEST-PLAN.md), and [recovery report template](docs/RECOVERY-REPORT-TEMPLATE.md).
 
