@@ -28,7 +28,7 @@ The repository includes a Claude Code `PreToolUse` hook adapter. It snapshots be
 
 See [Claude Code hook setup and limitations](claude-code-hooks.md) and merge [the example settings entry](claude-code-hooks.example.json) into your existing Claude Code settings. The hook fails closed (exit code 2) when a checkpoint cannot be created, so a matched tool call should not proceed without a saved checkpoint.
 
-This first version creates a full snapshot per matched call. It is not incremental and can add latency/storage use in large projects. Use a dedicated, separately backed-up volume through `RECONSTRUCT_AI_SNAPSHOT_HOME` for stronger protection.
+The hook hashes eligible files before each matched call but stores only new unique content blobs. Unchanged content is reused across checkpoints. Scans still read/hash the eligible project, so large repositories or frequent Bash calls can add latency. There is no automatic retention or garbage collection yet. Use a dedicated, separately backed-up volume through `RECONSTRUCT_AI_SNAPSHOT_HOME` for stronger protection.
 
 ## Deduplicated snapshots and multi-file restore
 
@@ -52,7 +52,19 @@ Apply only after reviewing the complete plan and obtaining explicit approval:
 python scripts/reconstruct.py restore-cas --project . --snapshot SNAPSHOT_ID --apply
 ```
 
-Repeat `--file` to limit the restore. Every selected blob is hash-verified and every replacement is staged before the first project file is changed. Existing targets are backed up outside the project in a transaction directory. If a detected error occurs during replacement, the helper attempts rollback and records the outcome in `journal.json`. This is rollback-capable, sequential replacement—not crash-atomic multi-file filesystem commit. There is not yet a user-invoked undo command; transaction backups are retained under the external store for manual recovery. Keep the external store intact until you have verified the restored project and any needed backups.
+Repeat `--file` to limit the restore. Every selected blob is hash-verified and every replacement is staged before the first project file is changed. Existing targets are backed up outside the project in a transaction directory. If a detected error occurs during replacement, the helper attempts rollback and records the outcome in `journal.json`. This is rollback-capable, sequential replacement—not crash-atomic multi-file filesystem commit. Undo a completed restore using the transaction ID returned by `restore-cas`. First preview:
+
+```bash
+python scripts/reconstruct.py undo-restore --project . --transaction restore-TRANSACTION_ID
+```
+
+Then, only after reviewing the targets, apply:
+
+```bash
+python scripts/reconstruct.py undo-restore --project . --transaction restore-TRANSACTION_ID --apply
+```
+
+Undo verifies that every target still has the exact post-restore SHA-256 before changing anything. If even one file has been edited, moved, or deleted since the restore, the entire undo is refused so later user work is not overwritten. It also verifies all pre-restore backups before staging. Undo itself uses sequential replacements and rollback copies; it is not crash-atomic. A transaction can be undone only once. Keep the external store intact until the restored project and any needed backups have been verified.
 
 ## Compare
 
