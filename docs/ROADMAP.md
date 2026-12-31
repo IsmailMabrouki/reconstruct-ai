@@ -8,6 +8,7 @@ This roadmap describes intended work, not current capabilities.
 - [x] First Claude Code pre-tool hook adapter for file edits and terminal commands.
 - [x] Content-addressed incremental/deduplicated snapshots with per-file SHA-256 manifests.
 - [x] Multi-file restore preview, external pre-restore backups, and rollback journal (sequential, not crash-atomic).
+- [ ] User-invoked undo for a completed restore, with protection against overwriting post-restore edits.
 - [ ] Retention policy, storage quotas, and safe garbage collection.
 - [x] CI across supported Python versions.
 - [x] Explicit recovery evidence ledger and structured final report.
