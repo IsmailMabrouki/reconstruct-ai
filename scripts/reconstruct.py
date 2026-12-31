@@ -400,6 +400,21 @@ def cmd_snapshot_cas(args):
     print(json.dumps(report, indent=2))
 
 
+
+def cmd_undo_restore_cas(args):
+    try:
+        from snapshot_store import undo_restore
+    except ModuleNotFoundError:
+        from scripts.snapshot_store import undo_restore
+    project = Path(args.project).expanduser().resolve()
+    store = Path(args.store).expanduser().resolve() if args.store else default_snapshot_parent(project)
+    try:
+        report = undo_restore(project, store, args.transaction, args.apply)
+    except (ValueError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from exc
+    print(json.dumps(report, indent=2))
+
+
 def cmd_restore_cas(args):
     try:
         from snapshot_store import restore_snapshot
@@ -446,6 +461,12 @@ def main(argv=None):
     restore_cas.add_argument("--file", action="append", help="Optional project-relative file to restore; repeatable")
     restore_cas.add_argument("--apply", action="store_true", help="Apply after reviewing the dry-run plan")
     restore_cas.set_defaults(func=cmd_restore_cas)
+    undo_cas = sub.add_parser("undo-restore", help="Preview or apply a guarded undo of a completed CAS restore")
+    undo_cas.add_argument("--project", required=True)
+    undo_cas.add_argument("--store", help="External snapshot store (defaults to the OS-specific Reconstruct AI store)")
+    undo_cas.add_argument("--transaction", required=True, help="Restore transaction ID printed by restore-cas")
+    undo_cas.add_argument("--apply", action="store_true", help="Apply only after reviewing the undo preview")
+    undo_cas.set_defaults(func=cmd_undo_restore_cas)
     git_audit = sub.add_parser("git-audit", help="Read-only Git recovery-source inventory")
     git_audit.add_argument("--project", required=True)
     git_audit.add_argument("--file", help="Optional project-relative path to trace through Git history")
