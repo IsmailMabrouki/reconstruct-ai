@@ -1,0 +1,7 @@
+PROPRIETARY EVALUATION NOTICE
+
+Copyright (c) 2026 Ismail Mabrouki. All rights reserved.
+
+This repository is provided for evaluation and review. No permission is granted to redistribute, sublicense, sell, or create derivative works from this material without prior written permission from the copyright holder.
+
+This notice is provisional and is not a substitute for legal review. Replace it with the intended final license before public commercial distribution.
