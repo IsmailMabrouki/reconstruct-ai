@@ -5,8 +5,9 @@ This roadmap describes intended work, not current capabilities.
 ## v0.2 — Safety and reproducibility
 - [x] Automated tests for snapshot, compare, restore, path traversal, symlinks, and secret exclusions.
 - [x] CI across supported Python versions.
-- [ ] Explicit recovery evidence ledger and structured final report.
-- [ ] Synthetic incident fixtures that contain no real user data.
+- [x] Explicit recovery evidence ledger and structured final report.
+- [x] Synthetic incident fixtures that contain no real user data.
+- [x] Vendor-neutral agent evaluation instructions and evidence-based scoring rubric.
 
 ## v0.3 — Git-aware diagnostics (in progress)
 - [x] Read-only path history, reflog, and unreachable-object inventory.
