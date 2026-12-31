@@ -131,7 +131,7 @@ class SnapshotStoreTests(unittest.TestCase):
         outside = self.root / "outside-rollback"
         outside.mkdir()
         (Path(applied["transaction"]) / "undo-rollback").symlink_to(outside, target_is_directory=True)
-        with self.assertRaisesRegex(ValueError, "symlink component"):
+        with self.assertRaisesRegex(RuntimeError, "symlink component"):
             undo_restore(self.project, self.store, applied["transaction_id"], apply=True)
         self.assertEqual((self.project / "src" / "a.py").read_text(encoding="utf-8"), "original A\n")
         self.assertEqual(list(outside.iterdir()), [])
