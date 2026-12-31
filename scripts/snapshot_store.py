@@ -405,6 +405,8 @@ def undo_restore(project, store, transaction_id, apply=False):
                     temp.unlink(missing_ok=True)
             except Exception as rollback_exc:
                 errors.append(f"{item['path']}: {rollback_exc}")
+        for _, _, temp in staged:
+            temp.unlink(missing_ok=True)
         journal["undo_state"] = "available" if not errors else "undo_rollback_incomplete"
         journal["undo_error"] = str(exc)
         journal["undo_rollback_errors"] = errors
