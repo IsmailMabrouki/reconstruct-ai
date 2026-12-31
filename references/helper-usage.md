@@ -40,6 +40,24 @@ python scripts/reconstruct.py git-audit --project . --file src/module.py
 
 The report includes path history (when a file is specified), reflog entries, and unreachable Git object IDs. It is an inventory only: it does not extract object contents or restore files. Review candidate objects in an isolated clone or worktree. Do not run pruning or garbage collection while investigating a possible loss.
 
+## Recover unreachable Git blobs
+
+Inventory unreachable blobs and, when available, the historical paths that point to them:
+
+```bash
+python scripts/reconstruct.py git-recover --project .
+```
+
+The command uses read-only `git fsck`, `git cat-file`, and `git ls-tree` queries. It reports object IDs, sizes, paths found in unreachable commits, and whether each object is within the default 5 MiB inventory limit. Standalone dangling blobs may have no filename. Inventory is capped at 1,000 displayed candidates.
+
+Export one reviewed blob by its full object ID to a new file outside the repository:
+
+```bash
+python scripts/reconstruct.py git-extract --project . --oid FULL_OBJECT_ID --output /safe/recovery/recovered-file
+```
+
+Export is explicit and limited to 25 MiB. It refuses non-blob objects, destinations inside the repository, and existing output files. The output report includes the exact byte count and SHA-256. This is exact Git object extraction, not inferred reconstruction. Review the recovered file for secrets and safety before opening or running it; the helper does not automatically apply it to the project.
+
 ## Restore one file
 
 Preview (no writes):
