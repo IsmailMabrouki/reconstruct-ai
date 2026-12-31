@@ -4,6 +4,8 @@ Notable changes are recorded here. This project is pre-1.0; interfaces may chang
 
 ## Unreleased
 
+- Added read-only unreachable Git blob discovery, historical path mapping, and explicit exact-byte export with size and overwrite safeguards.
+
 - Added a user guide with recovery workflows, command examples, agent prompts, and limitations.
 - Added CI compile checks and explicit CLI smoke checks.
 - Added CI, Python, license, and repository-star badges to the README.
