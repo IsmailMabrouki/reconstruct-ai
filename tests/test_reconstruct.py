@@ -265,6 +265,12 @@ class ReconstructTests(unittest.TestCase):
         commit_oid = next(line.split()[2] for line in fsck.splitlines() if len(line.split()) == 3 and line.split()[1] == "commit")
         with self.assertRaisesRegex(ValueError, "not a blob"):
             export_blob(repo, commit_oid, self.root / "not-a-blob")
+        reachable_blob = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "main:README.md"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        with self.assertRaisesRegex(ValueError, "not an identified unreachable"):
+            export_blob(repo, reachable_blob, self.root / "reachable-copy")
 
 
 
