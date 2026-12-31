@@ -21,6 +21,7 @@ It prioritizes exact recovery from trustworthy history, isolates reconstruction 
 - Integration repair across imports, interfaces, schemas, dependencies, and build configuration.
 - Focused and full validation with an evidence/provenance report.
 - Read-only Git recovery audit for path history, reflogs, and unreachable objects.
+- Unreachable Git blob inventory with historical path mapping and explicit exact-byte export to a new file outside the repository.
 - Conservative helper for snapshots, comparisons, and single-file restore previews.
 
 ## Quick start
@@ -42,6 +43,12 @@ python scripts/reconstruct.py compare --project . --snapshot PATH_TO_SNAPSHOT
 
 # Audit Git history, reflogs, and unreachable objects without changing the repo
 python scripts/reconstruct.py git-audit --project . --file src/module.py
+
+# Inventory unreachable Git blobs and their historical paths
+python scripts/reconstruct.py git-recover --project .
+
+# Export one reviewed blob by full object ID to a new file outside the repo
+python scripts/reconstruct.py git-extract --project . --oid FULL_OBJECT_ID --output /safe/recovery/recovered-file
 
 # Preview a single-file restore (dry-run by default)
 python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py
@@ -83,7 +90,7 @@ GitHub Actions runs the unit suite on Python 3.10–3.13.
 
 ## Current status
 
-Pre-1.0 development. The helper provides project inspection, filtered snapshots, SHA-256 comparison, guarded single-file restoration, and read-only Git recovery-source inventory. The agent workflow provides broader investigation and reconstruction guidance. The Git audit inventories candidate history and unreachable object IDs but does not extract or restore object contents. It does not perform filesystem forensics, reconstruct binary files, or generate missing code. Those tasks are performed through the agent workflow and appropriate project tools.
+Pre-1.0 development. The helper provides project inspection, filtered snapshots, SHA-256 comparison, guarded single-file restoration, read-only Git auditing, unreachable blob inventory, and explicit exact-byte blob export. Exports are written to new paths outside the repository and are never automatically applied. The agent workflow provides broader investigation and evidence-based reconstruction guidance. It does not perform filesystem forensics, reconstruct binary files, or generate missing code. Those tasks are performed through the agent workflow and appropriate project tools.
 
 See the [User Guide](docs/USER-GUIDE.md), [roadmap](docs/ROADMAP.md), [test plan](TEST-PLAN.md), and [recovery report template](docs/RECOVERY-REPORT-TEMPLATE.md).
 

@@ -41,3 +41,5 @@ jobs:
           python scripts/reconstruct.py compare --help
           python scripts/reconstruct.py restore --help
           python scripts/reconstruct.py git-audit --help
+          python scripts/reconstruct.py git-recover --help
+          python scripts/reconstruct.py git-extract --help

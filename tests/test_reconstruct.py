@@ -10,6 +10,7 @@ from argparse import Namespace
 from pathlib import Path
 
 from scripts.reconstruct import cmd_compare, cmd_git_audit, cmd_restore, cmd_snapshot, is_secret_name, safe_rel
+from scripts.git_recovery import export_blob, repository_root, unreachable_objects
 
 
 class ReconstructTests(unittest.TestCase):
@@ -227,6 +228,88 @@ class ReconstructTests(unittest.TestCase):
         self.assertEqual(report["path_history"]["path"], "src/module.py")
         self.assertTrue(any("Add module" in line for line in report["path_history"]["entries"]))
         self.assertEqual(before, after)
+
+
+    def make_unreachable_git_repo(self):
+        repo = self.root / "unreachable-repo"
+        repo.mkdir()
+        (repo / "README.md").write_text("baseline\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test User"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "commit.gpgsign", "false"], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "Baseline"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "switch", "-c", "lost"], check=True, capture_output=True)
+        (repo / "src").mkdir()
+        payload = b"def recovered():\\n    return 'exact bytes'\\n"
+        (repo / "src" / "recovered.py").write_bytes(payload)
+        subprocess.run(["git", "-C", str(repo), "add", "src/recovered.py"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "Known good source"], check=True, capture_output=True)
+        oid = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "HEAD:src/recovered.py"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        subprocess.run(["git", "-C", str(repo), "switch", "main"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "update-ref", "-d", "refs/heads/lost"], check=True)
+        return repo, oid, payload
+
+    def test_git_recovery_finds_unreachable_blob_with_original_path(self):
+        repo, oid, payload = self.make_unreachable_git_repo()
+        candidates = unreachable_objects(repository_root(repo))
+        match = next(item for item in candidates if item["oid"] == oid)
+        self.assertEqual(match["type"], "blob")
+        self.assertEqual(match["size"], len(payload))
+        self.assertIn("src/recovered.py", match["paths"])
+        self.assertTrue(match["recoverable"])
+
+    def test_git_recovery_exports_exact_blob_outside_repo_without_overwrite(self):
+        repo, oid, payload = self.make_unreachable_git_repo()
+        output = self.root / "recovered" / "recovered.py"
+        ref_before = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "refs/heads/main"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        status_before = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        report = export_blob(repo, oid, output)
+        ref_after = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "refs/heads/main"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        status_after = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertEqual(ref_before, ref_after)
+        self.assertEqual(status_before, status_after)
+        self.assertEqual(output.read_bytes(), payload)
+        self.assertEqual(report["mode"], "EXACT_GIT_BLOB_EXPORT")
+        self.assertEqual(report["size_bytes"], len(payload))
+        with self.assertRaises(ValueError):
+            export_blob(repo, oid, output)
+        self.assertEqual(output.read_bytes(), payload)
+        with self.assertRaises(ValueError):
+            export_blob(repo, oid, repo / "recovered.py")
+
+    def test_git_recovery_refuses_non_blob_objects(self):
+        repo, oid, payload = self.make_unreachable_git_repo()
+        fsck = subprocess.run(
+            ["git", "-C", str(repo), "fsck", "--full", "--no-reflogs", "--unreachable", "--no-progress"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        commit_oid = next(line.split()[2] for line in fsck.splitlines() if len(line.split()) == 3 and line.split()[1] == "commit")
+        with self.assertRaisesRegex(ValueError, "not a blob"):
+            export_blob(repo, commit_oid, self.root / "not-a-blob")
+        reachable_blob = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "main:README.md"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        with self.assertRaisesRegex(ValueError, "not an identified unreachable"):
+            export_blob(repo, reachable_blob, self.root / "reachable-copy")
+
 
 
 if __name__ == "__main__":
