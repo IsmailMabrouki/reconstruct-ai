@@ -1,0 +1,85 @@
+# User guide
+
+Reconstruct AI is a recovery workflow for developers and coding agents. It helps investigate damaged projects, recover exact historical code where possible, reconstruct missing code from evidence, and validate the result.
+
+It is not a replacement for Git, backups, or a tested disaster-recovery plan.
+
+## Choose the right mode
+
+| Situation | Start with | Expected result |
+|---|---|---|
+| A file disappeared or was overwritten | Diagnose / Git audit | Candidate history and recovery sources |
+| A recent change broke behavior | Diagnose / Repair | Smallest fix with regression tests |
+| No original source can be found | Reconstruct | Clearly labelled inferred implementation |
+| Several files or systems are affected | Full recovery | Isolated recovery plan and validation report |
+| You only need a snapshot comparison | Helper: snapshot / compare | File-level added, modified, and missing lists |
+
+## Recommended workflow
+
+1. Freeze risky activity. Stop cleanup scripts, formatters, migrations, or agents that may overwrite evidence.
+2. Preserve the current state. Commit or make a separate backup when appropriate. Do not overwrite the only copy.
+3. Run read-only triage. Inspect Git status, current commit, branches, tags, stashes, reflogs, recent history, and project structure.
+4. Search exact recovery sources first. Check known-good commits, remote refs, release artifacts, editor history, backups, and snapshots.
+5. Work in isolation. Use a separate worktree or recovery directory. Keep the original working tree intact.
+6. Reconstruct only what is missing. Use callers, tests, interfaces, schemas, docs, and neighboring code as evidence. Mark inferred code as inferred.
+7. Validate incrementally. Run focused tests first, then type checks, builds, integration tests, and smoke tests.
+8. Review before applying. Inspect the full diff, source provenance, confidence, validation evidence, and rollback plan.
+9. Apply only approved changes. Preserve pre-apply state and verify the final diff.
+
+## Use the Python helper
+
+Requires Python 3.10+ and Git for the git-audit command. No third-party Python packages are required.
+
+From the repository root:
+
+```bash
+python scripts/reconstruct.py inspect --project .
+python scripts/reconstruct.py snapshot --project . --output ../reconstruct-snapshots
+python scripts/reconstruct.py compare --project . --snapshot ../reconstruct-snapshots/snapshot-TIMESTAMP
+python scripts/reconstruct.py git-audit --project . --file src/module.py
+python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py
+# Only after reviewing the dry-run and approving:
+python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py --apply
+```
+
+### Interpreting git-audit
+
+- Path history lists commits/reflog-visible history that touched the requested path.
+- Reflog entries may expose prior local HEAD positions even after branch movement.
+- Unreachable objects are Git objects not reachable from current refs according to the selected git fsck invocation. Some may be irrelevant; some may contain recoverable commits, trees, or blobs.
+- The audit only inventories object IDs. It does not extract, write, or restore object contents. Inspect candidates in a separate clone or worktree and verify provenance before recovery.
+
+Git may not retain deleted data indefinitely. Reflogs expire and unreachable objects can be pruned. Do not run garbage collection or pruning while investigating a loss.
+
+## Example prompts for a coding agent
+
+**Read-only diagnosis**
+
+> Use the Reconstruct AI workflow to investigate why src/module.py disappeared. Do not edit files. Preserve the current working tree, inspect Git history and recovery sources, and report exact candidate commits or backups with confidence.
+
+**Safe recovery plan**
+
+> Find the closest known-good implementation of the payment validation module. Compare it with current work, identify later changes that must be preserved, and propose an isolated recovery patch. Do not apply or commit anything yet.
+
+**Reconstruction when exact recovery fails**
+
+> The original implementation cannot be found. Reconstruct the smallest compatible replacement using current call sites, tests, schemas, and neighboring modules. Label assumptions, add regression tests, and validate the affected flows. Keep changes isolated and show me the diff before applying.
+
+## What a good recovery report includes
+
+- Incident scope and preserved baseline.
+- Files restored exactly, reconstructed, unresolved, or intentionally untouched.
+- Recovery source identifiers (commit SHA, snapshot, artifact, or evidence).
+- Confidence and assumptions per file.
+- Exact validation commands and observed results.
+- Remaining risks and a rollback plan.
+- Explicit approval status.
+
+## Important limitations
+
+- Snapshot secret filtering is heuristic; inspect snapshots before sharing.
+- The helper currently restores one file at a time and does not resolve semantic merge conflicts.
+- Git audit does not extract unreachable object contents.
+- No automatic filesystem-journal, editor-history, cloud-backup, or binary-format recovery is provided by the helper.
+- Recovery cannot be guaranteed when all copies and history have been permanently removed.
+- Do not point it at production data or run generated commands against production systems without a separate approved plan.
