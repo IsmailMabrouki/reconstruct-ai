@@ -103,7 +103,7 @@ class ReconstructTests(unittest.TestCase):
         cmd_compare(Namespace(project=str(self.project), snapshot=str(snapshot)))
 
     def test_safe_relative_path_rejects_dot_segments_and_windows_drives(self):
-        for unsafe in ("src/./app.py", "src//app.py", r"C:\\temp\\file.py", "\\x00bad"):
+        for unsafe in ("src/./app.py", "src//app.py", r"C:\\temp\\file.py", "\\x00bad", "bad\\x00name.py"):
             with self.subTest(path=unsafe):
                 with self.assertRaises(ValueError):
                     safe_rel(unsafe)
