@@ -1,6 +1,7 @@
 # Reconstruct AI
 
 [![CI](https://github.com/IsmailMabrouki/reconstruct-ai/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/IsmailMabrouki/reconstruct-ai/actions/workflows/tests.yml)
+[![CodeQL](https://github.com/IsmailMabrouki/reconstruct-ai/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/IsmailMabrouki/reconstruct-ai/actions/workflows/codeql.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: Proprietary](https://img.shields.io/badge/license-proprietary-lightgrey.svg)](LICENSE.txt)
 [![GitHub stars](https://img.shields.io/github/stars/IsmailMabrouki/reconstruct-ai?style=social)](https://github.com/IsmailMabrouki/reconstruct-ai/stargazers)
