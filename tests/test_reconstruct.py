@@ -1,0 +1,104 @@
+import json
+import tempfile
+import unittest
+from argparse import Namespace
+from pathlib import Path
+
+from scripts.reconstruct import cmd_compare, cmd_restore, cmd_snapshot, is_secret_name, safe_rel
+
+
+class ReconstructTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.project = self.root / "project"
+        self.project.mkdir()
+        (self.project / "src").mkdir()
+        (self.project / "src" / "app.py").write_text("print('v1')\n", encoding="utf-8")
+        (self.project / ".env").write_text("TOKEN=do-not-copy\n", encoding="utf-8")
+        (self.project / "private.pem").write_text("private-key\n", encoding="utf-8")
+        self.snapshot_parent = self.root / "snapshots"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def make_snapshot(self):
+        cmd_snapshot(Namespace(project=str(self.project), output=str(self.snapshot_parent)))
+        return next(self.snapshot_parent.iterdir())
+
+    def test_secret_filter(self):
+        self.assertTrue(is_secret_name(".env"))
+        self.assertTrue(is_secret_name(".env.production"))
+        self.assertTrue(is_secret_name("private.pem"))
+        self.assertFalse(is_secret_name(".env.example"))
+        self.assertFalse(is_secret_name("app.py"))
+
+    def test_safe_relative_path_rejects_traversal_and_absolute(self):
+        with self.assertRaises(ValueError):
+            safe_rel("../outside.txt")
+        with self.assertRaises(ValueError):
+            safe_rel("/etc/passwd")
+        self.assertEqual(safe_rel("src/app.py").as_posix(), "src/app.py")
+
+    def test_snapshot_omits_common_secrets_and_has_hash_manifest(self):
+        snapshot = self.make_snapshot()
+        self.assertTrue((snapshot / "src" / "app.py").is_file())
+        self.assertFalse((snapshot / ".env").exists())
+        self.assertFalse((snapshot / "private.pem").exists())
+        manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["format"], "reconstruct-ai-snapshot-v1")
+        self.assertIn("src/app.py", manifest["files"])
+
+    def test_restore_dry_run_does_not_modify_project(self):
+        snapshot = self.make_snapshot()
+        (self.project / "src" / "app.py").write_text("broken\n", encoding="utf-8")
+        args = Namespace(project=str(self.project), snapshot=str(snapshot), file="src/app.py", apply=False)
+        cmd_restore(args)
+        self.assertEqual((self.project / "src" / "app.py").read_text(encoding="utf-8"), "broken\n")
+
+    def test_apply_restore_backs_up_existing_destination(self):
+        snapshot = self.make_snapshot()
+        (self.project / "src" / "app.py").write_text("broken\n", encoding="utf-8")
+        args = Namespace(project=str(self.project), snapshot=str(snapshot), file="src/app.py", apply=True)
+        cmd_restore(args)
+        self.assertEqual((self.project / "src" / "app.py").read_text(encoding="utf-8"), "print('v1')\n")
+        backups = list((self.project / ".reconstruct" / "pre-restore").rglob("app.py"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding="utf-8"), "broken\n")
+
+    def test_restore_rejects_symlink_source(self):
+        snapshot = self.make_snapshot()
+        link = snapshot / "src" / "linked.py"
+        link.symlink_to(snapshot / "src" / "app.py")
+        manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+        manifest["files"]["src/linked.py"] = manifest["files"]["src/app.py"]
+        (snapshot / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        args = Namespace(project=str(self.project), snapshot=str(snapshot), file="src/linked.py", apply=False)
+        with self.assertRaises(SystemExit):
+            cmd_restore(args)
+
+    def test_restore_rejects_symlink_destination(self):
+        snapshot = self.make_snapshot()
+        outside = self.root / "outside.txt"
+        outside.write_text("keep me", encoding="utf-8")
+        target = self.project / "src" / "linked.py"
+        target.symlink_to(outside)
+        manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+        (snapshot / "src" / "linked.py").write_text("payload", encoding="utf-8")
+        import hashlib
+        manifest["files"]["src/linked.py"] = hashlib.sha256(b"payload").hexdigest()
+        (snapshot / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        args = Namespace(project=str(self.project), snapshot=str(snapshot), file="src/linked.py", apply=False)
+        with self.assertRaises(SystemExit):
+            cmd_restore(args)
+        self.assertEqual(outside.read_text(encoding="utf-8"), "keep me")
+
+    def test_compare_reports_changes(self):
+        snapshot = self.make_snapshot()
+        (self.project / "src" / "app.py").write_text("changed\n", encoding="utf-8")
+        (self.project / "new.txt").write_text("new\n", encoding="utf-8")
+        cmd_compare(Namespace(project=str(self.project), snapshot=str(snapshot)))
+
+
+if __name__ == "__main__":
+    unittest.main()
