@@ -94,7 +94,9 @@ If the request is vague, begin with Diagnose only and propose a plan.
 
 The dependency-free helper in `scripts/reconstruct.py` supports:
 - `inspect --project PATH`: read-only inventory and project markers.
-- `git-audit --project PATH [--file RELATIVE_PATH]`: read-only Git path history, reflog, and unreachable-object inventory.\n- `git-recover --project PATH [--max-bytes N]`: inventory unreachable blobs, sizes, and historical paths where an unreachable commit provides them.\n- `git-extract --project PATH --oid FULL_OBJECT_ID --output NEW_PATH`: explicitly export one exact blob to a new file outside the repository; refuses overwrite and non-blob objects.
+- `git-audit --project PATH [--file RELATIVE_PATH]`: read-only Git path history, reflog, and unreachable-object inventory.
+- `git-recover --project PATH [--max-bytes N]`: inventory unreachable blobs, sizes, and historical paths where an unreachable commit provides them.
+- `git-extract --project PATH --oid FULL_OBJECT_ID --output NEW_PATH`: explicitly export one exact blob to a new file outside the repository; refuses overwrite and non-blob objects.
 - `snapshot --project PATH [--output PARENT]`: filtered snapshot plus SHA-256 manifest.
 - `compare --project PATH --snapshot SNAPSHOT`: added, modified, and missing files.
 - `restore --project PATH --snapshot SNAPSHOT --file RELATIVE_PATH`: dry-run one-file restore.
