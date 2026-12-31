@@ -262,7 +262,7 @@ class ReconstructTests(unittest.TestCase):
             ["git", "-C", str(repo), "fsck", "--full", "--no-reflogs", "--unreachable", "--no-progress"],
             check=True, capture_output=True, text=True,
         ).stdout
-        commit_oid = next(line.split()[2] for line in fsck.splitlines() if "unreachable commit " in line)
+        commit_oid = next(line.split()[2] for line in fsck.splitlines() if len(line.split()) == 3 and line.split()[1] == "commit")
         with self.assertRaisesRegex(ValueError, "not a blob"):
             export_blob(repo, commit_oid, self.root / "not-a-blob")
 
