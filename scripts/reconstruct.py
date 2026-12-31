@@ -15,6 +15,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from scripts.git_recovery import cmd_git_extract, cmd_git_recover
 import tempfile
 
 FORMAT = "reconstruct-ai-snapshot-v1"
@@ -358,6 +359,15 @@ def main(argv=None):
     git_audit.add_argument("--project", required=True)
     git_audit.add_argument("--file", help="Optional project-relative path to trace through Git history")
     git_audit.set_defaults(func=cmd_git_audit)
+    git_recover = sub.add_parser("git-recover", help="Inventory exact blobs in unreachable Git objects")
+    git_recover.add_argument("--project", required=True)
+    git_recover.add_argument("--max-bytes", type=int, default=5 * 1024 * 1024)
+    git_recover.set_defaults(func=cmd_git_recover)
+    git_extract = sub.add_parser("git-extract", help="Export one exact unreachable Git blob outside the repository")
+    git_extract.add_argument("--project", required=True)
+    git_extract.add_argument("--oid", required=True, help="Full Git object ID of a blob")
+    git_extract.add_argument("--output", required=True, help="New output file path outside the repository")
+    git_extract.set_defaults(func=cmd_git_extract)
     args = parser.parse_args(argv)
     try:
         args.func(args)
