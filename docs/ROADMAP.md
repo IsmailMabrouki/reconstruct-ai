@@ -11,7 +11,7 @@ This roadmap describes intended work, not current capabilities.
 ## v0.3 — Git-aware diagnostics (in progress)
 - [x] Read-only path history, reflog, and unreachable-object inventory.
 - [ ] Branch, tag, stash, and remote candidate summaries.
-- [ ] Candidate inventory with richer commit/object provenance and safe content previews.
+- [x] Unreachable blob inventory with object IDs, sizes, and historical paths from unreachable commits.\n- [x] Explicit exact-blob export to a new isolated path, with size limits and overwrite protection.\n- [ ] Richer commit provenance and safe content previews.
 - [x] No automatic pruning, reset, or history rewriting.
 
 ## v0.4 — Project-aware reconstruction
