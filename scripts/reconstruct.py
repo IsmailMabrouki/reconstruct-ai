@@ -52,7 +52,7 @@ def sha256(path: Path) -> str:
 
 def safe_rel(value: str) -> PurePosixPath:
     """Parse a portable relative path without normalizing away unsafe segments."""
-    if not isinstance(value, str) or not value or "\\x00" in value:
+    if not isinstance(value, str) or not value or "\0" in value:
         raise ValueError("File path must be a non-empty, valid project-relative path.")
     normalized = value.replace("\\", "/")
     windows = PureWindowsPath(value)
