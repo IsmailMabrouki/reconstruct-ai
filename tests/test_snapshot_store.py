@@ -123,6 +123,19 @@ class SnapshotStoreTests(unittest.TestCase):
             undo_restore(self.project, self.store, applied["transaction_id"], apply=True)
         self.assertEqual((self.project / "src" / "a.py").read_text(encoding="utf-8"), "original A\n")
 
+
+    def test_undo_rejects_symlinked_rollback_store_before_project_writes(self):
+        snapshot = create_snapshot(self.project, self.store)
+        (self.project / "src" / "a.py").write_text("changed A\n", encoding="utf-8")
+        applied = restore_snapshot(self.project, self.store, snapshot["snapshot_id"], apply=True)
+        outside = self.root / "outside-rollback"
+        outside.mkdir()
+        (Path(applied["transaction"]) / "undo-rollback").symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlink component"):
+            undo_restore(self.project, self.store, applied["transaction_id"], apply=True)
+        self.assertEqual((self.project / "src" / "a.py").read_text(encoding="utf-8"), "original A\n")
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_snapshot_store_must_be_external(self):
         with self.assertRaisesRegex(ValueError, "outside"):
             create_snapshot(self.project, self.project / ".backup")
