@@ -186,7 +186,7 @@ class ReconstructTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "changed during restore"):
                 cmd_restore(args)
 
-        self.assertFalse(target.exists())
+        self.assertEqual(target.read_text(encoding="utf-8"), "print('v1')\\n")
 
     def test_restore_does_not_overwrite_preexisting_temp_like_file(self):
         snapshot = self.make_snapshot()
