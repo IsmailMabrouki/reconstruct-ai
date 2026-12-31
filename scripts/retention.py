@@ -74,7 +74,9 @@ def _read_manifests(store):
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"Cannot safely parse manifest {path.name}: {exc}") from exc
-        snapshot_id = data.get("snapshot_id") if isinstance(data, dict) else None
+        if not isinstance(data, dict):
+            raise ValueError(f"Manifest must contain a JSON object: {path.name}")
+        snapshot_id = data.get("snapshot_id")
         if (data.get("format") != FORMAT or not isinstance(snapshot_id, str)
                 or not snapshot_id.startswith("snapshot-")
                 or path.name != snapshot_id + ".json"
