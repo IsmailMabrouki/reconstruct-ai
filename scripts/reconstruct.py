@@ -15,8 +15,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from scripts.git_recovery import cmd_git_extract, cmd_git_recover
-import tempfile
+try:  # Direct script execution and package import are both supported.\n    from git_recovery import cmd_git_extract, cmd_git_recover\nexcept ModuleNotFoundError:  # Imported as scripts.reconstruct by tests.\n    from scripts.git_recovery import cmd_git_extract, cmd_git_recover\nimport tempfile
 
 FORMAT = "reconstruct-ai-snapshot-v1"
 SKIP_DIRS = {
