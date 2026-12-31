@@ -232,6 +232,9 @@ def default_snapshot_parent(project: Path, env=None, home=None, system=None) -> 
     system = sys.platform if system is None else system
     project = project.expanduser().resolve()
     identity = hashlib.sha256(os.fsencode(str(project))).hexdigest()[:16]
+    custom_root = env.get("RECONSTRUCT_AI_SNAPSHOT_HOME")
+    if custom_root:
+        return Path(custom_root).expanduser() / identity
     if system == "win32":
         base = Path(env.get("LOCALAPPDATA") or (home / "AppData" / "Local"))
     elif system == "darwin":
