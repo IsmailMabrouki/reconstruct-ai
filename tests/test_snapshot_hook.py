@@ -43,7 +43,9 @@ class SnapshotHookTests(unittest.TestCase):
             self.assertNotEqual(path, self.project)
             self.assertNotIn(self.project, path.parents)
             self.assertIn("reconstruct-ai", path.parts)
-        self.assertEqual(linux.parts[:2], (self.root.as_posix(), "xdg") if False else linux.parts[:2])
+        self.assertEqual(linux.parents[2], self.root / "xdg")
+        self.assertEqual(windows.parents[2], self.root / "local-app-data")
+        self.assertEqual(macos.parents[2], self.root / "home" / "Library" / "Application Support")
 
     def test_default_snapshot_is_external_and_project_scoped(self):
         with patch("scripts.reconstruct.default_snapshot_parent", return_value=self.external):
