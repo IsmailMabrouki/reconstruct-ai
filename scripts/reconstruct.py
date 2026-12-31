@@ -225,31 +225,78 @@ def cmd_inspect(args):
     }, indent=2))
 
 
-def cmd_snapshot(args):
-    project = Path(args.project).expanduser().resolve()
+def default_snapshot_parent(project: Path, env=None, home=None, system=None) -> Path:
+    """Return a per-project snapshot location outside the project tree."""
+    env = os.environ if env is None else env
+    home = Path.home() if home is None else Path(home)
+    system = sys.platform if system is None else system
+    project = project.expanduser().resolve()
+    identity = hashlib.sha256(os.fsencode(str(project))).hexdigest()[:16]
+    custom_root = env.get("RECONSTRUCT_AI_SNAPSHOT_HOME")
+    if custom_root:
+        return Path(custom_root).expanduser() / identity
+    if system == "win32":
+        base = Path(env.get("LOCALAPPDATA") or (home / "AppData" / "Local"))
+    elif system == "darwin":
+        base = home / "Library" / "Application Support"
+    else:
+        base = Path(env.get("XDG_STATE_HOME") or (home / ".local" / "state"))
+    return base / "reconstruct-ai" / "snapshots" / identity
+
+
+def create_snapshot(project: Path, output_parent=None) -> dict:
+    """Create a complete filtered snapshot outside the project by default."""
+    project = Path(project).expanduser().resolve()
     if not project.is_dir():
-        raise SystemExit(f"Project directory does not exist: {project}")
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    parent = Path(args.output).expanduser().resolve() if args.output else project / ".reconstruct" / "snapshots"
-    if args.output and (parent == project or project in parent.parents):
-        raise SystemExit("Custom snapshot parent must not be inside the project directory.")
+        raise ValueError(f"Project directory does not exist: {project}")
+    parent = (
+        Path(output_parent).expanduser().resolve()
+        if output_parent is not None
+        else default_snapshot_parent(project)
+    )
+    if parent == project or project in parent.parents:
+        raise ValueError("Snapshot parent must not be inside the project directory.")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    parent.mkdir(parents=True, exist_ok=True)
     snapshot = parent / f"snapshot-{stamp}"
-    snapshot.mkdir(parents=True, exist_ok=False)
+    snapshot.mkdir(parents=False, exist_ok=False)
     entries = {}
-    for source in iter_files(project):
-        rel = source.relative_to(project)
-        destination = snapshot / rel
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
-        entries[rel.as_posix()] = sha256(destination)
-    manifest = {
-        "format": FORMAT, "created_at": datetime.now(timezone.utc).isoformat(),
-        "project_root": str(project), "file_count": len(entries), "files": entries,
-        "excluded_directories": sorted(SKIP_DIRS),
+    try:
+        for source in iter_files(project):
+            rel = source.relative_to(project)
+            destination = snapshot / rel
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            entries[rel.as_posix()] = sha256(destination)
+        manifest = {
+            "format": FORMAT,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "project_root": str(project),
+            "file_count": len(entries),
+            "files": entries,
+            "excluded_directories": sorted(SKIP_DIRS),
+        }
+        manifest_path = snapshot / "manifest.json"
+        manifest_path.write_text(
+            json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+        )
+    except Exception:
+        shutil.rmtree(snapshot, ignore_errors=True)
+        raise
+    return {
+        "snapshot": str(snapshot),
+        "file_count": len(entries),
+        "manifest": str(snapshot / "manifest.json"),
+        "project": str(project),
     }
-    manifest_path = snapshot / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"snapshot": str(snapshot), "file_count": len(entries), "manifest": str(manifest_path)}, indent=2))
+
+
+def cmd_snapshot(args):
+    try:
+        report = create_snapshot(Path(args.project), args.output)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    print(json.dumps(report, indent=2))
 
 
 def cmd_compare(args):

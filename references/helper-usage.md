@@ -17,9 +17,18 @@ python scripts/reconstruct.py snapshot --project .
 python scripts/reconstruct.py snapshot --project . --output /safe/backup/location
 ```
 
-The default location is `.reconstruct/snapshots/` inside the project. For stronger separation, specify a snapshot parent outside the project. Each snapshot contains copied files and a SHA-256 manifest. Common generated/dependency folders and symlinks are skipped. Secret exclusions include `.env*` files except example/template files, common private-key and certificate suffixes (including `.p8`), SSH private-key names, and common credentials files such as `credentials.yaml` and cloud service-account credential files.
+The default location is outside the project in the operating-system state/application-data directory, under a per-project 16-character identity: `%LOCALAPPDATA%/reconstruct-ai/snapshots/<project-id>/` on Windows, `~/Library/Application Support/reconstruct-ai/snapshots/<project-id>/` on macOS, and `$XDG_STATE_HOME/reconstruct-ai/snapshots/<project-id>/` on Linux (falling back to `~/.local/state/`). Set `RECONSTRUCT_AI_SNAPSHOT_HOME` to a dedicated directory or mounted volume to override the root. `--output` still lets you specify an explicit external parent. Each snapshot contains copied files and a SHA-256 manifest. Common generated/dependency folders and symlinks are skipped. Secret exclusions include `.env*` files except example/template files, common private-key and certificate suffixes (including `.p8`), SSH private-key names, and common credentials files such as `credentials.yaml` and cloud service-account credential files.
 
 These exclusions are heuristic, not a complete secret scanner. Review snapshots before sharing; secrets may be embedded in ordinary source files or use unexpected filenames.
+
+
+## Automatic pre-edit checkpoints (Claude Code)
+
+The repository includes a Claude Code `PreToolUse` hook adapter. It snapshots before `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, and `Bash` calls. Bash is included because shell commands can change files through scripts and subprocesses; this means even read-only Bash calls can trigger a checkpoint.
+
+See [Claude Code hook setup and limitations](claude-code-hooks.md) and merge [the example settings entry](claude-code-hooks.example.json) into your existing Claude Code settings. The hook fails closed (exit code 2) when a checkpoint cannot be created, so a matched tool call should not proceed without a saved checkpoint.
+
+This first version creates a full snapshot per matched call. It is not incremental and can add latency/storage use in large projects. Use a dedicated, separately backed-up volume through `RECONSTRUCT_AI_SNAPSHOT_HOME` for stronger protection.
 
 ## Compare
 
@@ -72,7 +81,7 @@ Apply only after reviewing the preview and obtaining explicit approval:
 python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py --apply
 ```
 
-The helper verifies the source file against the manifest both before copying and again on the temporary copy immediately before replacement, rejects unsafe relative paths and symlink source/destination files, and restores one file only. Custom snapshot output parents must be outside the project directory; the default snapshot location remains inside `.reconstruct/snapshots`. If the destination exists, it is copied to `.reconstruct/pre-restore/` first. It does not merge directories or resolve semantic conflicts.
+The helper verifies the source file against the manifest both before copying and again on the temporary copy immediately before replacement, rejects unsafe relative paths and symlink source/destination files, and restores one file only. Custom snapshot output parents must be outside the project directory; the default snapshot location is also outside the project directory. If the destination exists, it is copied to `.reconstruct/pre-restore/` first. It does not merge directories or resolve semantic conflicts.
 
 ## Limitations
 

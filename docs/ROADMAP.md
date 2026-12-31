@@ -4,12 +4,16 @@ This roadmap describes intended work, not current capabilities.
 
 ## v0.2 — Safety and reproducibility
 - [x] Automated tests for snapshot, compare, restore, path traversal, symlinks, and secret exclusions.
+- [x] External-by-default snapshots with per-project storage separation and configurable backup root.
+- [x] First Claude Code pre-tool hook adapter for file edits and terminal commands.
+- [ ] Incremental/deduplicated snapshots, retention policy, and storage limits.
+- [ ] Transactional multi-file/folder restore with one preview and undo.
 - [x] CI across supported Python versions.
 - [x] Explicit recovery evidence ledger and structured final report.
 - [x] Synthetic incident fixtures that contain no real user data.
 - [x] Vendor-neutral agent evaluation instructions and evidence-based scoring rubric.
 
-## v0.3 — Git-aware diagnostics (in progress)
+## v0.3 — Git-aware diagnostics and agent protection (in progress)
 - [x] Read-only path history, reflog, and unreachable-object inventory.
 - [ ] Branch, tag, stash, and remote candidate summaries.
 - [x] Unreachable blob inventory with object IDs, sizes, and historical paths from unreachable commits.
@@ -17,7 +21,14 @@ This roadmap describes intended work, not current capabilities.
 - [ ] Richer commit provenance and safe content previews.
 - [x] No automatic pruning, reset, or history rewriting.
 
-## v0.4 — Project-aware reconstruction
+## v0.4 — Recovery-source integrations
+- [ ] VS Code Timeline / Local History discovery and recovery guidance.
+- [ ] JetBrains Local History discovery and recovery guidance.
+- [ ] Additional agent hook adapters with documented event guarantees.
+- [ ] Plain-language ranked recovery candidates.
+- [ ] Git bisect-based `find-break` workflow in an isolated worktree.
+
+## v0.5 — Project-aware reconstruction
 - Stack-aware validation guidance for Python, Node, JVM, .NET, and mobile projects.
 - Interface, dependency, schema, and generated-code consistency checks.
 - Patch-level reconstruction with evidence references and confidence labels.
