@@ -19,14 +19,17 @@ EXPORT_MAX_BYTES = 25 * 1024 * 1024
 
 
 def _git(root: Path, args: list[str], *, timeout: int = 60, binary: bool = False, input_data: bytes | None = None):
-    result = subprocess.run(
-        ["git", "-C", str(root), *args],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        input=input_data,
-        timeout=timeout,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), *args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            input=input_data,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(f"Git command timed out after {timeout} seconds.") from exc
     if result.returncode:
         message = result.stderr.decode("utf-8", "replace").strip()
         raise ValueError(message or f"git exited with status {result.returncode}")
