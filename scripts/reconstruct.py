@@ -487,7 +487,7 @@ def main(argv=None):
     gc_cas.add_argument("--keep-last", type=int, default=20, help="Number of newest snapshots to retain (minimum 1)")
     gc_cas.add_argument("--apply", action="store_true", help="Delete pruned manifests and unreferenced blobs after reviewing preview")
     gc_cas.set_defaults(func=cmd_gc_cas)
-        git_audit = sub.add_parser("git-audit", help="Read-only Git recovery-source inventory")
+    git_audit = sub.add_parser("git-audit", help="Read-only Git recovery-source inventory")
     git_audit.add_argument("--project", required=True)
     git_audit.add_argument("--file", help="Optional project-relative path to trace through Git history")
     git_audit.set_defaults(func=cmd_git_audit)
