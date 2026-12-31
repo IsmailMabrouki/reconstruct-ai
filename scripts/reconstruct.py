@@ -51,10 +51,29 @@ def sha256(path: Path) -> str:
 
 
 def safe_rel(value: str) -> PurePosixPath:
-    path = PurePosixPath(value.replace("\\", "/"))
-    if path.is_absolute() or not path.parts or any(part in ("", ".", "..") for part in path.parts):
+    """Parse a portable relative path without normalizing away unsafe segments."""
+    if not isinstance(value, str) or not value or "\\x00" in value:
+        raise ValueError("File path must be a non-empty, valid project-relative path.")
+    normalized = value.replace("\\", "/")
+    windows = PureWindowsPath(value)
+    raw_parts = normalized.split("/")
+    if (
+        normalized.startswith("/")
+        or windows.drive
+        or windows.root
+        or any(part in ("", ".", "..") for part in raw_parts)
+    ):
         raise ValueError("File path must be a safe project-relative path.")
-    return path
+    return PurePosixPath(*raw_parts)
+
+
+def reject_symlink_components(root: Path, relative: PurePosixPath) -> None:
+    """Reject symlinks in every path component, not just the final file."""
+    cursor = root
+    for part in relative.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ValueError(f"Symlink path component is not supported: {cursor}")
 
 
 def is_secret_name(name: str) -> bool:
