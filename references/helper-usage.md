@@ -17,7 +17,7 @@ python scripts/reconstruct.py snapshot --project .
 python scripts/reconstruct.py snapshot --project . --output /safe/backup/location
 ```
 
-The default location is `.reconstruct/snapshots/` inside the project. For stronger separation, specify a snapshot parent outside the project. Each snapshot contains copied files and a SHA-256 manifest. Common generated/dependency folders, symlinks, common secret filenames, `.env*` files except example/template files, and common private-key/certificate suffixes are skipped.
+The default location is `.reconstruct/snapshots/` inside the project. For stronger separation, specify a snapshot parent outside the project. Each snapshot contains copied files and a SHA-256 manifest. Common generated/dependency folders and symlinks are skipped. Secret exclusions include `.env*` files except example/template files, common private-key and certificate suffixes (including `.p8`), SSH private-key names, and common credentials files such as `credentials.yaml` and cloud service-account credential files.
 
 These exclusions are heuristic, not a complete secret scanner. Review snapshots before sharing; secrets may be embedded in ordinary source files or use unexpected filenames.
 
@@ -54,7 +54,7 @@ Apply only after reviewing the preview and obtaining explicit approval:
 python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py --apply
 ```
 
-The helper verifies the source file against the manifest, rejects unsafe relative paths and symlink source/destination files, and restores one file only. If the destination exists, it is copied to `.reconstruct/pre-restore/` first. It does not merge directories or resolve semantic conflicts.
+The helper verifies the source file against the manifest both before copying and again on the temporary copy immediately before replacement, rejects unsafe relative paths and symlink source/destination files, and restores one file only. Custom snapshot output parents must be outside the project directory; the default snapshot location remains inside `.reconstruct/snapshots`. If the destination exists, it is copied to `.reconstruct/pre-restore/` first. It does not merge directories or resolve semantic conflicts.
 
 ## Limitations
 

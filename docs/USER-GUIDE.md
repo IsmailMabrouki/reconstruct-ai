@@ -77,7 +77,7 @@ Git may not retain deleted data indefinitely. Reflogs expire and unreachable obj
 
 ## Important limitations
 
-- Snapshot secret filtering is heuristic; inspect snapshots before sharing.
+- Snapshot secret filtering excludes common credential names and key-file suffixes, but remains heuristic; inspect snapshots before sharing.
 - The helper currently restores one file at a time and does not resolve semantic merge conflicts.
 - Git audit does not extract unreachable object contents.
 - No automatic filesystem-journal, editor-history, cloud-backup, or binary-format recovery is provided by the helper.

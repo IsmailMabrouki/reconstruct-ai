@@ -27,8 +27,11 @@ SKIP_DIRS = {
 SKIP_FILES = {".DS_Store", "Thumbs.db"}
 SKIP_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"}
 SKIP_SECRET_NAMES = {
-    "credentials.json", "service-account.json", "service_account.json",
-    "secrets.json", ".netrc", ".pypirc",
+    "credentials.json", "credentials.yaml", "credentials.yml",
+    "service-account.json", "service_account.json", "serviceaccount.json",
+    "secrets.json", ".netrc", ".pypirc", "id_rsa", "id_ed25519",
+    "id_ecdsa", "id_dsa", "gcloud.json", "application_default_credentials.json",
+    "azureprofile.json",
 }
 MARKERS = {
     "package.json": "Node.js / JavaScript / TypeScript", "pnpm-lock.yaml": "pnpm",
@@ -82,6 +85,7 @@ def is_secret_name(name: str) -> bool:
         lowered in SKIP_SECRET_NAMES
         or (lowered.startswith(".env") and lowered not in {".env.example", ".env.template"})
         or Path(lowered).suffix in SKIP_SUFFIXES
+        or lowered.endswith((".p8", ".mobileprovision"))
     )
 
 
@@ -223,8 +227,8 @@ def cmd_snapshot(args):
         raise SystemExit(f"Project directory does not exist: {project}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     parent = Path(args.output).expanduser().resolve() if args.output else project / ".reconstruct" / "snapshots"
-    if args.output and (parent == project or project in parent.parents or parent in project.parents):
-        raise SystemExit("Custom snapshot parent must be outside the project directory.")
+    if args.output and (parent == project or project in parent.parents):
+        raise SystemExit("Custom snapshot parent must not be inside the project directory.")
     snapshot = parent / f"snapshot-{stamp}"
     snapshot.mkdir(parents=True, exist_ok=False)
     entries = {}
@@ -315,6 +319,10 @@ def cmd_restore(args):
     temporary = Path(temporary_name)
     try:
         shutil.copy2(source, temporary)
+        # Revalidate the bytes that will actually be installed. The source may
+        # have changed after the initial manifest check and during the copy.
+        if sha256(temporary) != manifest["files"][key]:
+            raise SystemExit("Snapshot file changed during restore; refusing replacement.")
         os.replace(temporary, destination)
     finally:
         if temporary.exists():
