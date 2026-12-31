@@ -1,9 +1,11 @@
 import json
 import io
 import subprocess
+import shutil
 import contextlib
 import tempfile
 import unittest
+from unittest.mock import patch
 from argparse import Namespace
 from pathlib import Path
 
@@ -167,6 +169,24 @@ class ReconstructTests(unittest.TestCase):
         args = Namespace(project=str(self.project), snapshot=str(snapshot), file="src/app.py", apply=False)
         with self.assertRaises(SystemExit):
             cmd_restore(args)
+
+    def test_restore_rejects_temp_copy_tampered_during_restore(self):
+        snapshot = self.make_snapshot()
+        target = self.project / "src" / "app.py"
+        real_copy = shutil.copy2
+
+        def copy_then_tamper(source, destination, *args, **kwargs):
+            result = real_copy(source, destination, *args, **kwargs)
+            if Path(destination).name.startswith(".app.py.reconstruct-"):
+                Path(destination).write_text("tampered during copy", encoding="utf-8")
+            return result
+
+        args = Namespace(project=str(self.project), snapshot=str(snapshot), file="src/app.py", apply=True)
+        with patch("scripts.reconstruct.shutil.copy2", side_effect=copy_then_tamper):
+            with self.assertRaisesRegex(SystemExit, "changed during restore"):
+                cmd_restore(args)
+
+        self.assertEqual(target.read_text(encoding="utf-8"), "print('v1')\n")
 
     def test_restore_does_not_overwrite_preexisting_temp_like_file(self):
         snapshot = self.make_snapshot()
