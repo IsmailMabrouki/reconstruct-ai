@@ -69,9 +69,10 @@ class SnapshotStoreTests(unittest.TestCase):
             plan_restore(self.project, self.store, snapshot["snapshot_id"], files=["../outside"])
         outside = self.root / "outside"
         outside.mkdir()
-        (self.project / "linked").symlink_to(outside, target_is_directory=True)
+        (self.project / "src").rename(self.project / "src-original")
+        (self.project / "src").symlink_to(outside, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "Symlink"):
-            plan_restore(self.project, self.store, snapshot["snapshot_id"], files=["linked/file.txt"])
+            plan_restore(self.project, self.store, snapshot["snapshot_id"], files=["src/a.py"])
 
     def test_snapshot_store_must_be_external(self):
         with self.assertRaisesRegex(ValueError, "outside"):
