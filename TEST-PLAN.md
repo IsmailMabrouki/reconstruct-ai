@@ -6,7 +6,7 @@ Run the automated helper tests with:
 python -m unittest discover -s tests -v
 ```
 
-The CI workflow runs the same suite on Python 3.10, 3.11, 3.12, and 3.13.
+The CI workflow compiles the Python sources, runs the same suite, and smoke-checks every CLI command on Python 3.10, 3.11, 3.12, and 3.13.
 
 ## Automated safety coverage
 

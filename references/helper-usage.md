@@ -29,6 +29,17 @@ python scripts/reconstruct.py compare --project . --snapshot PATH_TO_SNAPSHOT
 
 Reports files added, modified, or missing from the project relative to the snapshot.
 
+## Git audit
+
+```bash
+# Audit Git recovery sources without changing the repository
+python scripts/reconstruct.py git-audit --project .
+# Optionally trace a specific file
+python scripts/reconstruct.py git-audit --project . --file src/module.py
+```
+
+The report includes path history (when a file is specified), reflog entries, and unreachable Git object IDs. It is an inventory only: it does not extract object contents or restore files. Review candidate objects in an isolated clone or worktree. Do not run pruning or garbage collection while investigating a possible loss.
+
 ## Restore one file
 
 Preview (no writes):
@@ -47,4 +58,4 @@ The helper verifies the source file against the manifest, rejects unsafe relativ
 
 ## Limitations
 
-The helper does not inspect Git objects/reflogs, editor histories, cloud backups, binary formats, or filesystem journals. It does not infer code, validate builds, preserve every ACL/xattr, or guarantee crash-safe snapshots. It is not a replacement for version control or a separate backup.
+The helper does not extract unreachable Git object contents, inspect editor histories or cloud backups, recover binary formats, or inspect filesystem journals. It does not infer code, validate builds, preserve every ACL/xattr, or guarantee crash-safe snapshots. It is not a replacement for version control or a separate backup.

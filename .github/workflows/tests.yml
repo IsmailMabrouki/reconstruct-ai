@@ -1,15 +1,23 @@
-name: Tests
+name: CI
 
 on:
   push:
+    branches: ["main", "feature/**", "chore/**", "fix/**"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  unit-tests:
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -21,7 +29,15 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Run tests
+      - name: Compile Python sources
+        run: python -m compileall -q scripts tests
+      - name: Run unit and integration tests
         run: python -m unittest discover -s tests -v
-      - name: Check CLI help
-        run: python scripts/reconstruct.py --help
+      - name: Verify command-line interface
+        run: |
+          python scripts/reconstruct.py --help
+          python scripts/reconstruct.py inspect --help
+          python scripts/reconstruct.py snapshot --help
+          python scripts/reconstruct.py compare --help
+          python scripts/reconstruct.py restore --help
+          python scripts/reconstruct.py git-audit --help
