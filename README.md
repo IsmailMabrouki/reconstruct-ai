@@ -1,28 +1,78 @@
 # Reconstruct AI
 
-Reconstruct AI is a recovery-focused coding-agent skill for diagnosing and repairing damaged software projects after accidental deletion, overwrites, broken AI edits, failed refactors, corruption, or missing source files.
+**Evidence-first recovery for damaged software projects.**
 
-## What it does
+Reconstruct AI is a coding-agent skill and small Python helper for investigating missing, deleted, overwritten, corrupted, or broken project files—including regressions caused by AI edits and failed refactors.
 
-- Inspects Git history, branches, tags, reflogs, snapshots, backups, and surviving project evidence.
-- Prefers exact restoration over speculative reconstruction.
-- Reconstructs missing code from tests, interfaces, documentation, callers, and related artifacts when exact recovery is unavailable.
-- Repairs integration and validates the recovered project with builds and tests.
-- Works in an isolated recovery workspace and requires approval before applying changes.
-- Protects secrets and reports the provenance and confidence of recovered files.
+It prioritizes exact recovery from trustworthy history, isolates reconstruction work, verifies changes, and requires approval before applying recovery to the active project.
 
-## Repository layout
+## Capabilities
 
-- `SKILL.md` — agent workflow and operating rules.
-- `scripts/reconstruct.py` — dependency-free helper for inspection, snapshots, comparison, and guarded single-file restoration.
-- `references/helper-usage.md` — helper command reference.
-- `TEST-PLAN.md` — manual and automated validation plan.
-- `LICENSE.txt` — provisional proprietary evaluation notice; replace with a reviewed license before redistribution.
+- Read-only incident triage and project inventory.
+- Recovery-source investigation: Git history, branches, tags, stashes, reflogs, backups, editor history, CI artifacts, and surviving code references.
+- Exact file restoration where reliable source material exists.
+- Evidence-based reconstruction when original source is unavailable.
+- Integration repair across imports, interfaces, schemas, dependencies, and build configuration.
+- Focused and full validation with an evidence/provenance report.
+- Conservative helper for snapshots, comparisons, and single-file restore previews.
 
-## Safety
+## Quick start
 
-The helper defaults to read-only operations. Applying a restore requires an explicit `--apply` flag and creates a backup of the destination first. Review all proposed changes before applying them. Never overwrite the only remaining copy of project data.
+Python 3.10+ is required for the helper. It uses only the standard library.
 
-## Status
+```bash
+# Inspect without printing file contents
+python scripts/reconstruct.py inspect --project .
 
-Version 0.1.0 — evaluation release. The workflow and helper are intended for review and testing; validate them against representative repositories before production use.
+# Create a filtered snapshot (default location: .reconstruct/snapshots/)
+python scripts/reconstruct.py snapshot --project .
+
+# Or choose a snapshot parent outside the project
+python scripts/reconstruct.py snapshot --project . --output /safe/backup/location
+
+# Compare the current project with a snapshot
+python scripts/reconstruct.py compare --project . --snapshot PATH_TO_SNAPSHOT
+
+# Preview a single-file restore (dry-run by default)
+python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py
+
+# Apply only after reviewing and approving the exact change
+python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py --apply
+```
+
+When applying, an existing destination is copied to `.reconstruct/pre-restore/` before replacement. The helper rejects path traversal and symlink source/destination files.
+
+## Install as an agent skill
+
+Copy `SKILL.md` and `references/` into the skill directory supported by your coding agent, then follow that agent's current installation instructions. The workflow is tool-agnostic; it is not tied to a particular model or vendor.
+
+## Safety principles
+
+1. Preserve the current state before experimenting.
+2. Prefer evidence-backed exact recovery over inference.
+3. Work in an isolated recovery area.
+4. Make the smallest change that restores intended behavior.
+5. Never silently overwrite user work.
+6. Protect credentials and personal/production data.
+7. Report uncertainty and observed validation results honestly.
+
+**Important:** secret-file exclusions are heuristic. Review snapshots before sharing; secrets can be embedded in ordinary files or stored under unexpected names. Keep a separate, trusted backup.
+
+## Development and tests
+
+```bash
+python -m unittest discover -s tests -v
+python scripts/reconstruct.py --help
+```
+
+GitHub Actions runs the unit suite on Python 3.10–3.13.
+
+## Current status
+
+Early development. The helper handles basic inspection, filtered snapshots, SHA-256 comparison, and guarded single-file restoration. It does not automatically recover Git objects, perform filesystem forensics, reconstruct binary files, or generate missing code. Those tasks are performed through the agent workflow and appropriate project tools.
+
+See [the roadmap](docs/ROADMAP.md), [test plan](TEST-PLAN.md), and [recovery report template](docs/RECOVERY-REPORT-TEMPLATE.md).
+
+## License
+
+The repository currently has a provisional proprietary evaluation notice. No open-source or commercial redistribution rights are granted by that notice. The owner should choose and review a final license before any public or commercial release.
