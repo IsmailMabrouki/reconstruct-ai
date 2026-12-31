@@ -165,16 +165,22 @@ def restore_snapshot(project, store, snapshot_id, files=None, apply=False):
                 os.chmod(temp, entry["mode"])
             except Exception:
                 temp.unlink(missing_ok=True); raise
-            staged.append((item["path"], dest, temp))
-        for name, dest, _ in staged:
-            if dest.exists():
+            staged.append((item["path"], dest, temp, item["exists"], item["current_sha256"]))
+        for name, dest, _, expected_exists, expected_hash in staged:
+            if dest.exists() != expected_exists or (expected_exists and (not dest.is_file() or _hash(dest) != expected_hash)):
+                raise RuntimeError(f"Destination changed after restore preview: {name}")
+            if expected_exists:
                 backup = tx / "backup" / Path(*safe_relative(name).parts); backup.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(dest, backup); backups[name] = backup
+                shutil.copy2(dest, backup)
+                if _hash(backup) != expected_hash:
+                    raise RuntimeError(f"Destination changed while its backup was being created: {name}")
+                backups[name] = backup
         journal = {"snapshot_id": snapshot_id, "targets": [x[0] for x in staged], "backups": {k: str(v) for k, v in backups.items()}, "state": "applying"}
         (tx / "journal.json").write_text(json.dumps(journal, indent=2) + "\n", encoding="utf-8")
-        for name, dest, temp in staged:
+        for name, dest, temp, expected_exists, expected_hash in staged:
             _target(project, safe_relative(name))
-            if dest.exists() and not dest.is_file(): raise ValueError(f"Destination changed to non-file: {name}")
+            if dest.exists() != expected_exists or (expected_exists and (not dest.is_file() or _hash(dest) != expected_hash)):
+                raise RuntimeError(f"Destination changed immediately before replacement: {name}")
             os.replace(temp, dest); applied.append((name, dest))
         journal["state"] = "committed"
         (tx / "journal.json").write_text(json.dumps(journal, indent=2) + "\n", encoding="utf-8")
@@ -190,8 +196,8 @@ def restore_snapshot(project, store, snapshot_id, files=None, apply=False):
                     try: shutil.copy2(backup, temp); os.replace(temp, dest)
                     finally: temp.unlink(missing_ok=True)
             except Exception as rollback_exc: errors.append(f"{name}: {rollback_exc}")
-        for _, _, temp in staged: temp.unlink(missing_ok=True)
+        for _, _, temp, _, _ in staged: temp.unlink(missing_ok=True)
         (tx / "journal.json").write_text(json.dumps({"state": "rolled_back" if not errors else "rollback_incomplete", "error": str(exc), "rollback_errors": errors}, indent=2) + "\n", encoding="utf-8")
         raise RuntimeError(f"Restore failed: {exc}; rollback errors: {errors}; transaction: {tx}") from exc
-    for _, _, temp in staged: temp.unlink(missing_ok=True)
+    for _, _, temp, _, _ in staged: temp.unlink(missing_ok=True)
     return {"mode": "APPLIED", **plan, "transaction": str(tx), "restored_count": len(applied), "backup_count": len(backups), "note": "Sequential replacements with rollback on detected failure; not crash-atomic."}
