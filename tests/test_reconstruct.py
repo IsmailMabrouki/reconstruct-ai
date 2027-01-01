@@ -11,7 +11,7 @@ from pathlib import Path
 
 from scripts.reconstruct import cmd_compare, cmd_git_audit, cmd_restore, cmd_snapshot, is_secret_name, safe_rel
 from scripts.git_recovery import export_blob, repository_root, unreachable_objects, summarize_ref_candidates
-from scripts.git_candidates import assess_git_candidates, compare_candidates, preview_candidate_file
+from scripts.git_candidates import assess_git_candidates, compare_candidates, preview_candidate_file, plan_git_bisect
 
 
 class ReconstructTests(unittest.TestCase):
@@ -469,6 +469,39 @@ class ReconstructTests(unittest.TestCase):
         self.assertIn("Binary", binary["reason"])
         self.assertFalse(large["previewed"])
         self.assertIn("exceeds", large["reason"])
+
+
+    def test_git_bisect_plan_validates_range_and_is_read_only(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        for index in range(3):
+            (repo / "src" / f"step{index}.txt").write_text(f"step {index}\\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", f"Intermediate {index}"], check=True, capture_output=True)
+        bad = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        before_status = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], check=True, capture_output=True, text=True).stdout
+        before_head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout
+        report = plan_git_bisect(repo, baseline, bad)
+        after_status = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], check=True, capture_output=True, text=True).stdout
+        after_head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout
+        self.assertEqual(report["mode"], "READ_ONLY_GIT_BISECT_PLAN")
+        self.assertEqual(report["range"]["commit_count"], 4)
+        self.assertEqual(report["range"]["estimated_checks"], 3)
+        self.assertFalse(report["execution"]["started"])
+        self.assertFalse(report["execution"]["tests_executed"])
+        self.assertEqual(before_status, after_status)
+        self.assertEqual(before_head, after_head)
+
+    def test_git_bisect_plan_rejects_reversed_or_unrelated_boundaries(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        with self.assertRaisesRegex(ValueError, "ancestor"):
+            plan_git_bisect(repo, candidate, baseline)
+        with self.assertRaises(ValueError):
+            plan_git_bisect(repo, baseline, candidate, max_commits=0)
+
+    def test_git_bisect_plan_rejects_oversized_range(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        with self.assertRaisesRegex(ValueError, "exceeding"):
+            plan_git_bisect(repo, baseline, candidate, max_commits=0 if False else 0)
 
 
 if __name__ == "__main__":
