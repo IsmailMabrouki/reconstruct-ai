@@ -448,6 +448,22 @@ def cmd_gc_cas(args):
 
 
 
+def cmd_git_compare(args):
+    try:
+        from git_candidates import compare_candidates
+    except ModuleNotFoundError:
+        from scripts.git_candidates import compare_candidates
+    print(json.dumps(compare_candidates(args.project, args.base, args.candidate, max_files=args.max_files), indent=2))
+
+
+def cmd_git_preview(args):
+    try:
+        from git_candidates import preview_candidate_file
+    except ModuleNotFoundError:
+        from scripts.git_candidates import preview_candidate_file
+    print(json.dumps(preview_candidate_file(args.project, args.ref, args.file, max_bytes=args.max_bytes), indent=2))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Safe snapshot and recovery helper.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -505,6 +521,18 @@ def main(argv=None):
     git_extract.add_argument("--oid", required=True, help="Full Git object ID of a blob")
     git_extract.add_argument("--output", required=True, help="New output file path outside the repository")
     git_extract.set_defaults(func=cmd_git_extract)
+    git_compare = sub.add_parser("git-compare", help="Compare two Git recovery candidates without checkout")
+    git_compare.add_argument("--project", required=True)
+    git_compare.add_argument("--base", required=True, help="Base commit or ref")
+    git_compare.add_argument("--candidate", required=True, help="Candidate commit or ref")
+    git_compare.add_argument("--max-files", type=int, default=200)
+    git_compare.set_defaults(func=cmd_git_compare)
+    git_preview = sub.add_parser("git-preview", help="Preview one bounded text file from a Git candidate")
+    git_preview.add_argument("--project", required=True)
+    git_preview.add_argument("--ref", required=True, help="Candidate commit or ref")
+    git_preview.add_argument("--file", required=True, help="Safe project-relative path")
+    git_preview.add_argument("--max-bytes", type=int, default=65536)
+    git_preview.set_defaults(func=cmd_git_preview)
     args = parser.parse_args(argv)
     try:
         args.func(args)
