@@ -103,3 +103,8 @@ When a file was edited but never committed, inspect the editor's own history bef
 - No automatic filesystem-journal, editor-history, cloud-backup, or binary-format recovery is provided by the helper.
 - Recovery cannot be guaranteed when all copies and history have been permanently removed.
 - Do not point it at production data or run generated commands against production systems without a separate approved plan.
+
+
+## Planning a regression bisect
+
+When a regression is bounded by a user-confirmed last known-good commit and first known-bad commit, run `git-bisect-plan` to validate ancestry and estimate the search size. This is a read-only planning command: it does not check out commits, start Git bisect, create a worktree, or run project tests. A later execution workflow must isolate checkout state from the active working tree and require explicit approval of a reviewed, side-effect-safe test command.
