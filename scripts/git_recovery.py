@@ -217,19 +217,20 @@ def summarize_ref_candidates(project: str | Path, *, max_refs: int = 500, max_st
     branches = read_refs("refs/heads/")
     remote_branches = read_refs("refs/remotes/")
     tags = read_refs("refs/tags/")
-    stash_raw = _git(root, [
-        "stash", "list", "--date=iso-strict",
-        "--format=%H%09%gd%09%ad%09%s",
-    ])
+    stash_ids = _git(root, ["stash", "list", "--format=%H"]).splitlines()
     stashes = []
-    for line in stash_raw.splitlines():
-        fields = line.split("\t", 3)
-        if len(fields) != 4:
+    for index, oid in enumerate(stash_ids[:max_stashes]):
+        metadata = _git(root, [
+            "show", "-s", "--date=iso-strict",
+            "--format=%H%x09%ad%x09%s", oid,
+        ]).strip()
+        fields = metadata.split("\\t", 2)
+        if len(fields) != 3:
             continue
-        oid, selector, created, subject = fields
+        object_id, created, subject = fields
         stashes.append({
-            "object_id": oid,
-            "selector": selector,
+            "object_id": object_id,
+            "selector": f"stash@{{{index}}}",
             "created_at": created or None,
             "subject": subject or None,
         })
