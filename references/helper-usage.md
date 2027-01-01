@@ -145,3 +145,14 @@ The helper verifies the source file against the manifest both before copying and
 ## Limitations
 
 The helper does not extract unreachable Git object contents, inspect editor histories or cloud backups, recover binary formats, or inspect filesystem journals. It does not infer code, validate builds, preserve every ACL/xattr, or guarantee crash-safe snapshots. It is not a replacement for version control or a separate backup.
+
+
+## Git recovery-source inventory
+
+`git-audit` now includes bounded summaries of local branches, remote-tracking branches, tags, and stashes, alongside path history, reflog entries, and unreachable objects:
+
+```bash
+python scripts/reconstruct.py git-audit --project .
+```
+
+The inventory includes ref/object IDs, object types, available creation dates and subjects, branch upstream names, the current branch, and stash selectors. It does not fetch or update remote refs, inspect remote URLs, or modify Git history. Remote URLs are intentionally omitted because some contain embedded credentials. Treat the result as a candidate inventory—not a ranking or proof that a ref is a known-good recovery source. Compare candidate commits and affected files against the incident timeline and project contracts before restoring anything.

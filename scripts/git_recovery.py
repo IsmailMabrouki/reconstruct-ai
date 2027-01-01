@@ -174,3 +174,79 @@ def cmd_git_recover(args) -> None:
 
 def cmd_git_extract(args) -> None:
     print(json.dumps(export_blob(args.project, args.oid, args.output), indent=2))
+
+
+
+def summarize_ref_candidates(project: str | Path, *, max_refs: int = 500, max_stashes: int = 200) -> dict:
+    """Summarize branch, remote-tracking, tag, and stash candidates read-only.
+
+    Remote URLs are deliberately not queried or returned because they may embed
+    credentials. This is an inventory, not a trust ranking or a fetch operation.
+    """
+    if isinstance(max_refs, bool) or not isinstance(max_refs, int) or not 1 <= max_refs <= 5000:
+        raise ValueError("max_refs must be between 1 and 5000.")
+    if isinstance(max_stashes, bool) or not isinstance(max_stashes, int) or not 1 <= max_stashes <= 2000:
+        raise ValueError("max_stashes must be between 1 and 2000.")
+    root = repository_root(project)
+
+    def read_refs(prefix: str) -> dict:
+        fmt = "%(refname)%09%(objectname)%09%(objecttype)%09%(creatordate:iso-strict)%09%(subject)%09%(upstream)%09%(symref)"
+        raw = _git(root, ["for-each-ref", f"--format={fmt}", prefix])
+        rows = []
+        for line in raw.splitlines():
+            fields = line.split("\t", 6)
+            if len(fields) != 7:
+                continue
+            refname, oid, object_type, created, subject, upstream, symref = fields
+            rows.append({
+                "ref": refname,
+                "object_id": oid,
+                "object_type": object_type,
+                "created_at": created or None,
+                "subject": subject.replace("\t", " ") or None,
+                "upstream": upstream or None,
+                "symbolic_target": symref or None,
+            })
+        rows.sort(key=lambda item: (item["created_at"] or "", item["ref"]), reverse=True)
+        return {"items": rows[:max_refs], "count": len(rows), "truncated": len(rows) > max_refs}
+
+    try:
+        current = _git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).strip()
+    except ValueError:  # Detached HEAD is a valid repository state.
+        current = ""
+    branches = read_refs("refs/heads/")
+    remote_branches = read_refs("refs/remotes/")
+    tags = read_refs("refs/tags/")
+    stash_ids = _git(root, ["stash", "list", "--format=%H"]).splitlines()
+    stashes = []
+    for index, oid in enumerate(stash_ids[:max_stashes]):
+        metadata = _git(root, [
+            "show", "-s", "--date=iso-strict",
+            "--format=%H%x09%ad%x09%s", oid,
+        ]).strip()
+        fields = metadata.split("\t", 2)
+        if len(fields) != 3:
+            continue
+        object_id, created, subject = fields
+        stashes.append({
+            "object_id": object_id,
+            "selector": f"stash@{{{index}}}",
+            "created_at": created or None,
+            "subject": subject or None,
+        })
+    return {
+        "current_branch": current or None,
+        "local_branches": branches,
+        "remote_tracking_branches": remote_branches,
+        "tags": tags,
+        "stashes": {
+            "items": stashes[:max_stashes],
+            "count": len(stash_ids),
+            "truncated": len(stash_ids) > max_stashes,
+        },
+        "interpretation": (
+            "Inventory only. Ref presence and recency do not prove that a candidate "
+            "contains the intended or trustworthy implementation. Remote URLs are omitted; "
+            "remote-tracking refs are local records and are not fetched or refreshed."
+        ),
+    }
