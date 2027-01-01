@@ -24,8 +24,8 @@ This roadmap describes intended work, not current capabilities.
 - [x] No automatic pruning, reset, or history rewriting.
 
 ## v0.4 — Recovery-source integrations
-- [ ] VS Code Timeline / Local History discovery and recovery guidance.
-- [ ] JetBrains Local History discovery and recovery guidance.
+- [x] VS Code Timeline / Local History discovery and recovery guidance (manual UI workflow; no private-store parser).
+- [x] JetBrains Local History discovery and recovery guidance (manual UI workflow; no private-store parser).
 - [ ] Additional agent hook adapters with documented event guarantees.
 - [ ] Plain-language ranked recovery candidates.
 - [ ] Git bisect-based `find-break` workflow in an isolated worktree.

@@ -63,6 +63,10 @@ Prefer a source that is demonstrably compatible with the intended behavior and s
 
 Do not silently merge competing versions. Present meaningful conflicts to the user. If no source establishes the original implementation, state that exact recovery is not supported by the available evidence.
 
+#### Editor local history
+
+When changes may not have been committed, inspect the editor's built-in history as an independent source. For VS Code, use the Timeline view with Local History enabled and the Find Entry to Restore action for deleted files. For JetBrains IDEs, use Local History → Show History on the file or its parent directory. Follow `docs/EDITOR-HISTORY-RECOVERY.md` for settings, retention limits, storage locations, and safe export guidance. Do not clear caches, reinstall/update the editor, modify private history stores, or invent parsers for undocumented binary formats. Export candidates to an isolated location, hash them, compare them with Git/snapshots/current work, and treat timestamps as supporting evidence only. Do not claim the local store was inspected unless it was actually accessible and inspected.
+
 ### 4. Recover or reconstruct in isolation
 
 Prefer a new Git worktree/branch from the selected baseline. Otherwise use a separate recovery directory. Preserve the original working tree.

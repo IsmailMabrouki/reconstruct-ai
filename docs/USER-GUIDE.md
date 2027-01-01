@@ -64,6 +64,10 @@ For a multi-file restore, use `restore-cas` first without `--apply` to review ev
 
 Git may not retain deleted data indefinitely. Reflogs expire and unreachable objects can be pruned. Do not run garbage collection or pruning while investigating a loss.
 
+### Editor local history
+
+When a file was edited but never committed, inspect the editor's own history before concluding that no exact source exists. Follow the [VS Code and JetBrains local-history recovery guide](EDITOR-HISTORY-RECOVERY.md). It explains safe UI discovery, retention limits, preserving the private store, and exporting candidates into an isolated recovery area. Reconstruct AI does not currently parse either editor's private history format automatically.
+
 ## Example prompts for a coding agent
 
 **Read-only diagnosis**
