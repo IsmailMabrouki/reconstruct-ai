@@ -11,7 +11,7 @@ from pathlib import Path
 
 from scripts.reconstruct import cmd_compare, cmd_git_audit, cmd_restore, cmd_snapshot, is_secret_name, safe_rel
 from scripts.git_recovery import export_blob, repository_root, unreachable_objects, summarize_ref_candidates
-from scripts.git_candidates import compare_candidates, preview_candidate_file
+from scripts.git_candidates import assess_git_candidates, compare_candidates, preview_candidate_file
 
 
 class ReconstructTests(unittest.TestCase):
@@ -392,6 +392,37 @@ class ReconstructTests(unittest.TestCase):
         candidate = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
         subprocess.run(["git", "-C", str(repo), "switch", "main"], check=True, capture_output=True)
         return repo, baseline, candidate
+
+    def test_git_candidate_triage_prioritizes_exact_known_good_blob_without_claiming_trust(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        before = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], check=True, capture_output=True, text=True).stdout
+        report = assess_git_candidates(repo, "src/module.py", candidate, known_good_ref=baseline)
+        after = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], check=True, capture_output=True, text=True).stdout
+        ranked = report["ranked_candidates"]
+        self.assertEqual(report["mode"], "READ_ONLY_GIT_CANDIDATE_TRIAGE")
+        self.assertEqual(ranked[0]["ref"], "refs/heads/main")
+        self.assertTrue(ranked[0]["matches_known_good_blob"])
+        self.assertEqual(ranked[0]["review_group"], 1)
+        self.assertTrue(any(item["ref"] == "refs/heads/candidate" and item["review_group"] == 3 for item in ranked))
+        self.assertIn("not a trust", report["ordering_policy"])
+        self.assertEqual(before, after)
+
+    def test_git_candidate_triage_groups_different_file_content_for_review(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        report = assess_git_candidates(repo, "src/module.py", candidate)
+        ranked = report["ranked_candidates"]
+        self.assertEqual(ranked[0]["ref"], "refs/heads/main")
+        self.assertEqual(ranked[0]["review_group"], 2)
+        self.assertTrue(ranked[0]["differs_from_incident_blob"])
+        self.assertFalse(ranked[0]["matches_known_good_blob"])
+        self.assertEqual(ranked[1]["review_group"], 3)
+
+    def test_git_candidate_triage_rejects_unsafe_path_and_missing_known_good_file(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        with self.assertRaises(ValueError):
+            assess_git_candidates(repo, "../outside.py", candidate)
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            assess_git_candidates(repo, "missing.py", candidate, known_good_ref=baseline)
 
     def test_git_candidate_compare_reports_ancestry_and_changed_paths_read_only(self):
         repo, baseline, candidate = self.make_candidate_repo()
