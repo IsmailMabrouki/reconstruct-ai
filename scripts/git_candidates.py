@@ -172,12 +172,12 @@ def preview_candidate_file(project: str | Path, candidate_ref: str, file_path: s
 def _candidate_blob(root: Path, commit: str, relative: str):
     """Return safe tree metadata for one literal path, without reading blob contents."""
     raw = _run(root, ["--literal-pathspecs", "ls-tree", "-z", commit, "--", relative], binary=True)
-    records = [record for record in raw.split(b"\\x00") if record]
+    records = [record for record in raw.split(b"\x00") if record]
     if not records:
         return None
     if len(records) != 1:
         raise ValueError("Git returned multiple tree entries for the requested path.")
-    metadata, separator, raw_path = records[0].partition(b"\\t")
+    metadata, separator, raw_path = records[0].partition(b"\t")
     fields = metadata.decode("ascii", "replace").split()
     if not separator or os.fsdecode(raw_path) != relative or len(fields) != 3:
         raise ValueError("Git returned an unexpected tree entry for the requested path.")
@@ -197,7 +197,7 @@ def _path_provenance(root: Path, commit: str, relative: str):
         "--literal-pathspecs", "log", "-1",
         "--format=%H%x09%an%x09%aI%x09%s", commit, "--", relative,
     ]).strip()
-    fields = raw.split("\\t", 3)
+    fields = raw.split("\t", 3)
     if len(fields) != 4:
         return None
     return {
