@@ -241,8 +241,8 @@ def summarize_ref_candidates(project: str | Path, *, max_refs: int = 500, max_st
         "tags": tags,
         "stashes": {
             "items": stashes[:max_stashes],
-            "count": len(stashes),
-            "truncated": len(stashes) > max_stashes,
+            "count": len(stash_ids),
+            "truncated": len(stash_ids) > max_stashes,
         },
         "interpretation": (
             "Inventory only. Ref presence and recency do not prove that a candidate "
