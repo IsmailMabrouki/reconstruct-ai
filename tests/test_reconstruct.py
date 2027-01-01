@@ -501,7 +501,7 @@ class ReconstructTests(unittest.TestCase):
     def test_git_bisect_plan_rejects_oversized_range(self):
         repo, baseline, candidate = self.make_candidate_repo()
         with self.assertRaisesRegex(ValueError, "exceeding"):
-            plan_git_bisect(repo, baseline, candidate, max_commits=0 if False else 0)
+            plan_git_bisect(repo, baseline, candidate, max_commits=1)
 
 
 if __name__ == "__main__":
