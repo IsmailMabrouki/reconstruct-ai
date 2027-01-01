@@ -190,7 +190,7 @@ def summarize_ref_candidates(project: str | Path, *, max_refs: int = 500, max_st
     root = repository_root(project)
 
     def read_refs(prefix: str) -> dict:
-        fmt = "%(refname)%09%(objectname)%09%(objecttype)%09%(creatordate:iso-strict)%09%(subject)%09%(upstream)%09%(symref)"
+        fmt = "%(refname)%x09%(objectname)%x09%(objecttype)%x09%(creatordate:iso-strict)%x09%(subject)%x09%(upstream)%x09%(symref)"
         raw = _git(root, ["for-each-ref", f"--format={fmt}", prefix])
         rows = []
         for line in raw.splitlines():
@@ -210,7 +210,10 @@ def summarize_ref_candidates(project: str | Path, *, max_refs: int = 500, max_st
         rows.sort(key=lambda item: (item["created_at"] or "", item["ref"]), reverse=True)
         return {"items": rows[:max_refs], "count": len(rows), "truncated": len(rows) > max_refs}
 
-    current = _git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).strip()
+    try:
+        current = _git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).strip()
+    except ValueError:  # Detached HEAD is a valid repository state.
+        current = ""
     branches = read_refs("refs/heads")
     remote_branches = read_refs("refs/remotes")
     tags = read_refs("refs/tags")
