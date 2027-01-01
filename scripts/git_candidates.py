@@ -271,7 +271,22 @@ def assess_git_candidates(
     seen = set()
     selected_sources = sources[:max_candidates]
     for source in selected_sources:
-        commit = _commit(root, source["ref"])
+        try:
+            commit = _commit(root, source["ref"])
+        except ValueError as exc:
+            candidates.append({
+                **source,
+                "commit": None,
+                "path_available": False,
+                "blob_object_id": None,
+                "size_bytes": None,
+                "matches_known_good_blob": False,
+                "differs_from_incident_blob": False,
+                "path_provenance": None,
+                "review_group": 4,
+                "review_reason": f"Candidate does not resolve to a commit: {exc}",
+            })
+            continue
         identity = (source["source_type"], commit)
         if identity in seen:
             continue
