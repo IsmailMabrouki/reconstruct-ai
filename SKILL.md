@@ -50,7 +50,7 @@ Use a minimal reproduction or failing test when practical. Compare the known-goo
 
 ### 3. Select and compare recovery sources
 
-Choose the closest known-good state that matches the intended feature set while preserving valid later work. Compare candidate sources rather than selecting the newest or oldest automatically. When available, use the helper's `git-compare` command to establish tree differences, ancestry counts, and merge base; use `git-preview` only for specific affected paths and keep previews bounded. These commands are read-only. A candidate's ancestry or changed-file overlap is not a trust score.
+Choose the closest known-good state that matches the intended feature set while preserving valid later work. Compare candidate sources rather than selecting the newest or oldest automatically. When available, use the helper's `git-compare` command to establish tree differences, ancestry counts, and merge base; use `git-preview` only for specific affected paths and keep previews bounded. Use `git-candidates --file PATH --incident-ref REF` to triage branch/tag/stash candidates for an affected path; add `--known-good-ref REF` only when the user or independent evidence has already identified a known-good ref. The command groups exact blob matches, changed content, identical content, and missing/unsupported paths for review. It is a review-order heuristic, not a trust score, and never selects or restores a candidate automatically. These commands are read-only. A candidate's ancestry or changed-file overlap is not a trust score.
 
 For each candidate, record:
 - Source and identifier (commit/hash, timestamp, artifact, or backup).
