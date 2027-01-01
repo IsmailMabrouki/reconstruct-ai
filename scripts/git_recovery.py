@@ -214,9 +214,9 @@ def summarize_ref_candidates(project: str | Path, *, max_refs: int = 500, max_st
         current = _git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).strip()
     except ValueError:  # Detached HEAD is a valid repository state.
         current = ""
-    branches = read_refs("refs/heads")
-    remote_branches = read_refs("refs/remotes")
-    tags = read_refs("refs/tags")
+    branches = read_refs("refs/heads/")
+    remote_branches = read_refs("refs/remotes/")
+    tags = read_refs("refs/tags/")
     stash_raw = _git(root, [
         "stash", "list", "--date=iso-strict",
         "--format=%H%x09%gd%x09%ad%x09%s",
