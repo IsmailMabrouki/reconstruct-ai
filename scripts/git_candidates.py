@@ -82,7 +82,10 @@ def compare_candidates(project: str | Path, base_ref: str, candidate_ref: str, *
 
 def preview_candidate_file(project: str | Path, candidate_ref: str, file_path: str, *, max_bytes: int = DEFAULT_PREVIEW_BYTES) -> dict:
     """Preview one bounded UTF-8 text blob from a candidate commit without writing it."""
-    from scripts.reconstruct import safe_rel
+    try:
+        from reconstruct import safe_rel
+    except ModuleNotFoundError:
+        from scripts.reconstruct import safe_rel
 
     if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= MAX_PREVIEW_BYTES:
         raise ValueError(f"max_bytes must be between 1 and {MAX_PREVIEW_BYTES}.")
