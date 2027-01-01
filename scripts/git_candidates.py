@@ -357,3 +357,60 @@ def assess_git_candidates(
         ),
         "safety": "Read-only Git queries only; no fetch, checkout, ref/index/worktree write, or file-content export.",
     }
+
+
+
+def plan_git_bisect(
+    project: str | Path,
+    known_good_ref: str,
+    known_bad_ref: str,
+    *,
+    max_commits: int = 100000,
+) -> dict:
+    """Plan a Git bisect without checking out commits or executing project code.
+
+    The known-good commit must be an ancestor of the known-bad commit. The
+    estimate assumes each test result cleanly divides the remaining candidates;
+    merges and skipped/ambiguous commits can require additional investigation.
+    """
+    if isinstance(max_commits, bool) or not isinstance(max_commits, int) or not 1 <= max_commits <= 1_000_000:
+        raise ValueError("max_commits must be between 1 and 1000000.")
+    root = Path(_run(Path(project).expanduser().resolve(), ["rev-parse", "--show-toplevel"]).strip()).resolve()
+    good = _commit(root, known_good_ref)
+    bad = _commit(root, known_bad_ref)
+    try:
+        merge_base = _run(root, ["merge-base", good, bad]).strip().lower()
+    except ValueError as exc:
+        raise ValueError("Known-good and known-bad refs must share history.") from exc
+    if merge_base != good:
+        raise ValueError("Known-good ref must be an ancestor of known-bad ref; verify the regression boundary.")
+    count_text = _run(root, ["rev-list", "--count", f"{good}..{bad}"]).strip()
+    if not count_text.isdigit():
+        raise ValueError("Git returned an invalid commit count for the bisect range.")
+    commit_count = int(count_text)
+    if commit_count < 1:
+        raise ValueError("Known-good and known-bad refs do not define a non-empty bisect range.")
+    if commit_count > max_commits:
+        raise ValueError(f"Bisect range contains {commit_count} commits, exceeding max_commits={max_commits}.")
+    import math
+    estimated_checks = math.ceil(math.log2(commit_count + 1))
+    return {
+        "mode": "READ_ONLY_GIT_BISECT_PLAN",
+        "repository": str(root),
+        "known_good": {"ref": known_good_ref, "commit": good},
+        "known_bad": {"ref": known_bad_ref, "commit": bad},
+        "range": {
+            "commit_count": commit_count,
+            "max_commits": max_commits,
+            "estimated_checks": estimated_checks,
+            "estimate_note": "Approximate binary-search test count; merge topology, skipped commits, flaky tests, and ambiguous outcomes can increase it.",
+        },
+        "execution": {
+            "started": False,
+            "checkout_performed": False,
+            "tests_executed": False,
+            "next_step": "Review the boundary and choose a deterministic, side-effect-safe test before any isolated execution is designed or approved.",
+        },
+        "safety": "Read-only Git queries only. No checkout, bisect state, refs, index, working tree, or project files were modified; no project command was executed.",
+        "interpretation": "Git bisect can identify an introducing commit only when the supplied good/bad endpoints are accurate and the test gives reliable good/bad results. This plan does not prove causation.",
+    }
