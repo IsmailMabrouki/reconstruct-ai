@@ -476,6 +476,17 @@ def cmd_git_candidates(args):
     ), indent=2))
 
 
+def cmd_git_bisect_plan(args):
+    try:
+        from git_candidates import plan_git_bisect
+    except ModuleNotFoundError:
+        from scripts.git_candidates import plan_git_bisect
+    print(json.dumps(plan_git_bisect(
+        args.project, args.known_good_ref, args.known_bad_ref,
+        max_commits=args.max_commits,
+    ), indent=2))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Safe snapshot and recovery helper.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -552,6 +563,12 @@ def main(argv=None):
     git_candidates.add_argument("--known-good-ref", help="Optional user-identified known-good commit/ref for exact blob matching")
     git_candidates.add_argument("--max-candidates", type=int, default=200)
     git_candidates.set_defaults(func=cmd_git_candidates)
+    git_bisect_plan = sub.add_parser("git-bisect-plan", help="Plan a read-only Git regression bisect range")
+    git_bisect_plan.add_argument("--project", required=True)
+    git_bisect_plan.add_argument("--known-good-ref", required=True, help="User-confirmed last known-good commit/ref")
+    git_bisect_plan.add_argument("--known-bad-ref", required=True, help="User-confirmed first known-bad commit/ref")
+    git_bisect_plan.add_argument("--max-commits", type=int, default=100000)
+    git_bisect_plan.set_defaults(func=cmd_git_bisect_plan)
     args = parser.parse_args(argv)
     try:
         args.func(args)
