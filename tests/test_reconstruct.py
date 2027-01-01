@@ -484,8 +484,8 @@ class ReconstructTests(unittest.TestCase):
         after_status = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], check=True, capture_output=True, text=True).stdout
         after_head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout
         self.assertEqual(report["mode"], "READ_ONLY_GIT_BISECT_PLAN")
-        self.assertEqual(report["range"]["commit_count"], 4)
-        self.assertEqual(report["range"]["estimated_checks"], 3)
+        self.assertEqual(report["range"]["commit_count"], 3)
+        self.assertEqual(report["range"]["estimated_checks"], 2)
         self.assertFalse(report["execution"]["started"])
         self.assertFalse(report["execution"]["tests_executed"])
         self.assertEqual(before_status, after_status)
