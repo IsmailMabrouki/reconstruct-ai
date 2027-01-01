@@ -62,7 +62,11 @@ For a multi-file restore, use `restore-cas` first without `--apply` to review ev
 - Unreachable objects are Git objects not reachable from current refs according to the selected git fsck invocation. Some may be irrelevant; some may contain recoverable commits, trees, or blobs.
 - The audit only inventories object IDs. It does not extract, write, or restore object contents. Inspect candidates in a separate clone or worktree and verify provenance before recovery.
 
-Git may not retain deleted data indefinitely. Reflogs expire and unreachable objects can be pruned. Do not run garbage collection or pruning while investigating a loss.\n\n### Editor local history\n\nWhen a file was edited but never committed, inspect the editor's own history before concluding that no exact source exists. Follow the [VS Code and JetBrains local-history recovery guide](EDITOR-HISTORY-RECOVERY.md). It explains safe UI discovery, retention limits, preserving the private store, and exporting candidates into an isolated recovery area. Reconstruct AI does not currently parse either editor's private history format automatically.
+Git may not retain deleted data indefinitely. Reflogs expire and unreachable objects can be pruned. Do not run garbage collection or pruning while investigating a loss.
+
+### Editor local history
+
+When a file was edited but never committed, inspect the editor's own history before concluding that no exact source exists. Follow the [VS Code and JetBrains local-history recovery guide](EDITOR-HISTORY-RECOVERY.md). It explains safe UI discovery, retention limits, preserving the private store, and exporting candidates into an isolated recovery area. Reconstruct AI does not currently parse either editor's private history format automatically.
 
 ## Example prompts for a coding agent
 
