@@ -10,7 +10,7 @@ from argparse import Namespace
 from pathlib import Path
 
 from scripts.reconstruct import cmd_compare, cmd_git_audit, cmd_restore, cmd_snapshot, is_secret_name, safe_rel
-from scripts.git_recovery import export_blob, repository_root, unreachable_objects
+from scripts.git_recovery import export_blob, repository_root, unreachable_objects, summarize_ref_candidates
 
 
 class ReconstructTests(unittest.TestCase):
@@ -226,6 +226,10 @@ class ReconstructTests(unittest.TestCase):
         ).stdout
         self.assertEqual(report["mode"], "READ_ONLY_GIT_AUDIT")
         self.assertEqual(report["path_history"]["path"], "src/module.py")
+        self.assertIn("local_branches", report["ref_candidates"])
+        self.assertIn("remote_tracking_branches", report["ref_candidates"])
+        self.assertIn("tags", report["ref_candidates"])
+        self.assertIn("stashes", report["ref_candidates"])
         self.assertTrue(any("Add module" in line for line in report["path_history"]["entries"]))
         self.assertEqual(before, after)
 
@@ -310,6 +314,46 @@ class ReconstructTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not an identified unreachable"):
             export_blob(repo, reachable_blob, self.root / "reachable-copy")
 
+
+
+    def test_git_ref_candidate_inventory_reports_branches_tags_remotes_and_stashes(self):
+        repo = self.root / "ref-inventory"
+        repo.mkdir()
+        (repo / "README.md").write_text("base\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test User"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "commit.gpgsign", "false"], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "Baseline"], check=True, capture_output=True)
+        baseline = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        subprocess.run(["git", "-C", str(repo), "branch", "recovery-candidate"], check=True)
+        subprocess.run(["git", "-C", str(repo), "tag", "-a", "v1.0-recovery", "-m", "Known release"], check=True)
+        subprocess.run(["git", "-C", str(repo), "update-ref", "refs/remotes/origin/recovery-candidate", baseline], check=True)
+        (repo / "README.md").write_text("stashed change\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "stash", "push", "-m", "candidate stash"], check=True, capture_output=True)
+        before = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], check=True, capture_output=True, text=True).stdout
+        report = summarize_ref_candidates(repo)
+        after = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], check=True, capture_output=True, text=True).stdout
+        self.assertEqual(report["current_branch"], "main")
+        self.assertTrue(any(item["ref"] == "refs/heads/recovery-candidate" for item in report["local_branches"]["items"]))
+        self.assertTrue(any(item["ref"] == "refs/remotes/origin/recovery-candidate" for item in report["remote_tracking_branches"]["items"]))
+        self.assertTrue(any(item["ref"] == "refs/tags/v1.0-recovery" for item in report["tags"]["items"]))
+        self.assertEqual(report["stashes"]["count"], 1)
+        self.assertIn("candidate stash", report["stashes"]["items"][0]["subject"])
+        self.assertEqual(before, after)
+        self.assertNotIn("remote_url", json.dumps(report))
+
+    def test_git_ref_candidate_inventory_is_bounded_and_validates_limits(self):
+        repo = self.root / "ref-limits"
+        repo.mkdir()
+        subprocess.run(["git", "-C", str(repo), "init"], check=True, capture_output=True)
+        report = summarize_ref_candidates(repo, max_refs=1, max_stashes=1)
+        self.assertFalse(report["local_branches"]["truncated"])
+        with self.assertRaises(ValueError):
+            summarize_ref_candidates(repo, max_refs=0)
+        with self.assertRaises(ValueError):
+            summarize_ref_candidates(repo, max_stashes=True)
 
 
 if __name__ == "__main__":
