@@ -190,7 +190,7 @@ def summarize_ref_candidates(project: str | Path, *, max_refs: int = 500, max_st
     root = repository_root(project)
 
     def read_refs(prefix: str) -> dict:
-        fmt = "%(refname)%x09%(objectname)%x09%(objecttype)%x09%(creatordate:iso-strict)%x09%(subject)%x09%(upstream)%x09%(symref)"
+        fmt = "%(refname)%09%(objectname)%09%(objecttype)%09%(creatordate:iso-strict)%09%(subject)%09%(upstream)%09%(symref)"
         raw = _git(root, ["for-each-ref", f"--format={fmt}", prefix])
         rows = []
         for line in raw.splitlines():
@@ -219,7 +219,7 @@ def summarize_ref_candidates(project: str | Path, *, max_refs: int = 500, max_st
     tags = read_refs("refs/tags/")
     stash_raw = _git(root, [
         "stash", "list", "--date=iso-strict",
-        "--format=%H%x09%gd%x09%ad%x09%s",
+        "--format=%H%09%gd%09%ad%09%s",
     ])
     stashes = []
     for line in stash_raw.splitlines():
