@@ -128,6 +128,11 @@ Compare the isolated recovery workspace with the original. Before applying anyth
 
 Ask for explicit approval. Apply only agreed paths, preserve a pre-apply backup, and verify the final diff and status. Do not commit, push, publish, or open a PR unless separately approved.
 
+
+### Snapshot retention and garbage collection
+
+The CAS snapshot store supports explicit preview-first retention through `gc-cas`. Never run it automatically as part of recovery or pre-edit hooks. Before suggesting or applying cleanup, explain which snapshots and blobs would be removed and obtain explicit user approval for `--apply`. The helper retains the newest configured number of snapshots and deletes only blobs no longer referenced by any retained manifest. It validates manifests and referenced blobs before deletion, serializes snapshot creation and GC with a store lock, and does not touch restore transaction backups. If the store is locked, stop and investigate; never remove a stale lock until confirming no snapshot or GC process is active. Storage quotas and automatic pruning are not implemented.
+
 ## Recovery modes
 
 - **Diagnose only:** inspect and report; no edits.

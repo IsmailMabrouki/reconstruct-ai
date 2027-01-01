@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from scripts.snapshot_store import create_snapshot, plan_restore, restore_snapshot, plan_undo_restore, undo_restore
+from scripts.retention import garbage_collect, plan_gc, store_lock
 
 
 class SnapshotStoreTests(unittest.TestCase):
@@ -140,6 +141,77 @@ class SnapshotStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside"):
             create_snapshot(self.project, self.project / ".backup")
 
+
+    def test_gc_retains_shared_blobs_and_removes_only_unreferenced_content(self):
+        first = create_snapshot(self.project, self.store)
+        (self.project / "src" / "a.py").write_text("new A\n", encoding="utf-8")
+        second = create_snapshot(self.project, self.store)
+        (self.project / "src" / "b.py").write_text("new B\n", encoding="utf-8")
+        third = create_snapshot(self.project, self.store)
+        preview = garbage_collect(self.store, keep_last=2)
+        self.assertEqual(preview["mode"], "DRY_RUN_GC")
+        self.assertEqual(preview["pruned_snapshot_ids"], [first["snapshot_id"]])
+        self.assertTrue((self.store / "manifests" / (first["snapshot_id"] + ".json")).is_file())
+        self.assertEqual(len(list((self.store / "blobs" / "sha256").glob("*/*"))), 4)
+        applied = garbage_collect(self.store, keep_last=2, apply=True)
+        self.assertEqual(applied["mode"], "APPLIED_GC")
+        self.assertFalse((self.store / "manifests" / (first["snapshot_id"] + ".json")).exists())
+        self.assertEqual(len(list((self.store / "blobs" / "sha256").glob("*/*"))), 3)
+        self.assertTrue((self.store / "manifests" / (second["snapshot_id"] + ".json")).is_file())
+        self.assertTrue((self.store / "manifests" / (third["snapshot_id"] + ".json")).is_file())
+
+    def test_gc_aborts_on_corrupt_manifest_or_referenced_blob_without_deletion(self):
+        first = create_snapshot(self.project, self.store)
+        (self.project / "src" / "a.py").write_text("new A\n", encoding="utf-8")
+        create_snapshot(self.project, self.store)
+        manifest = __import__("json").loads(Path(first["manifest"]).read_text(encoding="utf-8"))
+        digest = manifest["files"]["src/a.py"]["sha256"]
+        (self.store / "blobs" / "sha256" / digest[:2] / digest).write_text("corrupt", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "missing or corrupt"):
+            garbage_collect(self.store, keep_last=1, apply=True)
+        self.assertTrue(Path(first["manifest"]).is_file())
+
+    def test_gc_dry_run_does_not_delete_and_never_touches_transactions(self):
+        first = create_snapshot(self.project, self.store)
+        (self.project / "src" / "a.py").write_text("new A\n", encoding="utf-8")
+        create_snapshot(self.project, self.store)
+        tx = self.store / "transactions" / "restore-test"
+        tx.mkdir(parents=True)
+        (tx / "backup.bin").write_bytes(b"keep me")
+        preview = garbage_collect(self.store, keep_last=1)
+        self.assertEqual(preview["mode"], "DRY_RUN_GC")
+        self.assertTrue(Path(first["manifest"]).is_file())
+        self.assertEqual((tx / "backup.bin").read_bytes(), b"keep me")
+
+    def test_gc_requires_at_least_one_retained_snapshot(self):
+        create_snapshot(self.project, self.store)
+        with self.assertRaisesRegex(ValueError, "at least 1"):
+            plan_gc(self.store, keep_last=0)
+
+    def test_store_lock_blocks_snapshot_and_gc_writers(self):
+        snapshot = create_snapshot(self.project, self.store)
+        with store_lock(self.store):
+            with self.assertRaisesRegex(RuntimeError, "locked"):
+                create_snapshot(self.project, self.store)
+            with self.assertRaisesRegex(RuntimeError, "locked"):
+                garbage_collect(self.store, keep_last=1, apply=True)
+            with self.assertRaisesRegex(RuntimeError, "locked"):
+                plan_restore(self.project, self.store, snapshot["snapshot_id"])
+            with self.assertRaisesRegex(RuntimeError, "locked"):
+                restore_snapshot(self.project, self.store, snapshot["snapshot_id"])
+
+    def test_gc_rejects_symlinked_blob_without_deleting_manifests(self):
+        snap = create_snapshot(self.project, self.store)
+        manifest = __import__("json").loads(Path(snap["manifest"]).read_text(encoding="utf-8"))
+        digest = manifest["files"]["src/a.py"]["sha256"]
+        blob = self.store / "blobs" / "sha256" / digest[:2] / digest
+        outside = self.root / "outside-blob"
+        outside.write_bytes(blob.read_bytes())
+        blob.unlink()
+        blob.symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            garbage_collect(self.store, keep_last=1, apply=True)
+        self.assertTrue(Path(snap["manifest"]).is_file())
 
 if __name__ == "__main__":
     unittest.main()

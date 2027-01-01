@@ -429,6 +429,20 @@ def cmd_restore_cas(args):
     print(json.dumps(report, indent=2))
 
 
+def cmd_gc_cas(args):
+    try:
+        from retention import garbage_collect
+    except ModuleNotFoundError:
+        from scripts.retention import garbage_collect
+    store = Path(args.store).expanduser().resolve() if args.store else default_snapshot_parent(Path(args.project).expanduser().resolve())
+    try:
+        report = garbage_collect(store, args.keep_last, args.apply)
+    except (ValueError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from exc
+    print(json.dumps(report, indent=2))
+
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Safe snapshot and recovery helper.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -467,6 +481,12 @@ def main(argv=None):
     undo_cas.add_argument("--transaction", required=True, help="Restore transaction ID printed by restore-cas")
     undo_cas.add_argument("--apply", action="store_true", help="Apply only after reviewing the undo preview")
     undo_cas.set_defaults(func=cmd_undo_restore_cas)
+    gc_cas = sub.add_parser("gc-cas", help="Preview or apply safe CAS snapshot retention and garbage collection")
+    gc_cas.add_argument("--project", required=True, help="Project used to resolve its default snapshot store")
+    gc_cas.add_argument("--store", help="External snapshot store (defaults to the OS-specific Reconstruct AI store)")
+    gc_cas.add_argument("--keep-last", type=int, default=20, help="Number of newest snapshots to retain (minimum 1)")
+    gc_cas.add_argument("--apply", action="store_true", help="Delete pruned manifests and unreferenced blobs after reviewing preview")
+    gc_cas.set_defaults(func=cmd_gc_cas)
     git_audit = sub.add_parser("git-audit", help="Read-only Git recovery-source inventory")
     git_audit.add_argument("--project", required=True)
     git_audit.add_argument("--file", help="Optional project-relative path to trace through Git history")
