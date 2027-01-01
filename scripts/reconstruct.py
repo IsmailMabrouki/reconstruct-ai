@@ -17,9 +17,9 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import tempfile
 try:  # Direct script execution and package import are both supported.
-    from git_recovery import cmd_git_extract, cmd_git_recover
+    from git_recovery import cmd_git_extract, cmd_git_recover, summarize_ref_candidates
 except ModuleNotFoundError:  # Imported as scripts.reconstruct by tests.
-    from scripts.git_recovery import cmd_git_extract, cmd_git_recover
+    from scripts.git_recovery import cmd_git_extract, cmd_git_recover, summarize_ref_candidates
 
 FORMAT = "reconstruct-ai-snapshot-v1"
 SKIP_DIRS = {
@@ -174,10 +174,15 @@ def cmd_git_audit(args):
         parts = line.split()
         if len(parts) >= 3 and parts[0] in {"unreachable", "dangling"}:
             objects.append({"kind": parts[1], "oid": parts[2]})
+    try:
+        ref_candidates = summarize_ref_candidates(git_root)
+    except (ValueError, OSError) as exc:
+        ref_candidates = {"error": str(exc)}
     print(json.dumps({
         "mode": "READ_ONLY_GIT_AUDIT",
         "repository": str(git_root),
         "path_history": path_history,
+        "ref_candidates": ref_candidates,
         "reflog_entries": [line for line in (reflog or "").splitlines() if line][:200],
         "unreachable_objects": objects[:500],
         "counts": {
