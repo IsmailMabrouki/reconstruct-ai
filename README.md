@@ -24,7 +24,7 @@ It prioritizes exact recovery from trustworthy history, isolates reconstruction 
 - Unreachable Git blob inventory with historical path mapping and explicit exact-byte export to a new file outside the repository.
 - External-by-default content-addressed snapshots with SHA-256 manifests and a configurable backup root; unchanged file contents are deduplicated across checkpoints.
 - Claude Code pre-tool checkpoints before file edits and Bash commands, including terminal-driven changes, using the incremental content store.
-- Multi-file restore previews, external pre-restore backups, rollback journals, and guarded undo of completed restores.
+- Multi-file restore previews, external pre-restore backups, rollback journals, and guarded undo of completed restores.\n- Manual recovery guidance for VS Code Timeline / Local History and JetBrains Local History, with explicit limits on private-store parsing.
 
 ## Quick start
 
@@ -82,7 +82,7 @@ See [Claude Code hook setup](references/claude-code-hooks.md) and [the example s
 
 ## How to use Reconstruct AI
 
-Read the [User Guide](docs/USER-GUIDE.md) for the recommended recovery process, helper command examples, agent prompts, interpretation of Git audit results, and limitations. Start with read-only diagnosis; preserve the project; work in isolation; and review the diff before applying changes.
+Read the [User Guide](docs/USER-GUIDE.md) for the recommended recovery process, helper command examples, agent prompts, interpretation of Git audit results, and limitations. For editor-held versions that were never committed, see the [Editor Local-History Recovery Guide](docs/EDITOR-HISTORY-RECOVERY.md). Start with read-only diagnosis; preserve the project; work in isolation; and review the diff before applying changes.
 
 ## Install as an agent skill
 
