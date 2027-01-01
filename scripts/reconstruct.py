@@ -464,6 +464,18 @@ def cmd_git_preview(args):
     print(json.dumps(preview_candidate_file(args.project, args.ref, args.file, max_bytes=args.max_bytes), indent=2))
 
 
+def cmd_git_candidates(args):
+    try:
+        from git_candidates import assess_git_candidates
+    except ModuleNotFoundError:
+        from scripts.git_candidates import assess_git_candidates
+    print(json.dumps(assess_git_candidates(
+        args.project, args.file, args.incident_ref,
+        known_good_ref=args.known_good_ref,
+        max_candidates=args.max_candidates,
+    ), indent=2))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Safe snapshot and recovery helper.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -533,6 +545,13 @@ def main(argv=None):
     git_preview.add_argument("--file", required=True, help="Safe project-relative path")
     git_preview.add_argument("--max-bytes", type=int, default=65536)
     git_preview.set_defaults(func=cmd_git_preview)
+    git_candidates = sub.add_parser("git-candidates", help="Triage path-specific Git recovery candidates without changing the repository")
+    git_candidates.add_argument("--project", required=True)
+    git_candidates.add_argument("--file", required=True, help="Safe project-relative path to investigate")
+    git_candidates.add_argument("--incident-ref", required=True, help="Commit/ref representing the damaged or incident state")
+    git_candidates.add_argument("--known-good-ref", help="Optional user-identified known-good commit/ref for exact blob matching")
+    git_candidates.add_argument("--max-candidates", type=int, default=200)
+    git_candidates.set_defaults(func=cmd_git_candidates)
     args = parser.parse_args(argv)
     try:
         args.func(args)
