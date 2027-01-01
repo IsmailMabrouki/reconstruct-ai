@@ -24,7 +24,8 @@ It prioritizes exact recovery from trustworthy history, isolates reconstruction 
 - Unreachable Git blob inventory with historical path mapping and explicit exact-byte export to a new file outside the repository.
 - External-by-default content-addressed snapshots with SHA-256 manifests and a configurable backup root; unchanged file contents are deduplicated across checkpoints.
 - Claude Code pre-tool checkpoints before file edits and Bash commands, including terminal-driven changes, using the incremental content store.
-- Multi-file restore previews, external pre-restore backups, rollback journals, and guarded undo of completed restores.\n- Manual recovery guidance for VS Code Timeline / Local History and JetBrains Local History, with explicit limits on private-store parsing.
+- Multi-file restore previews, external pre-restore backups, rollback journals, and guarded undo of completed restores.
+- Manual recovery guidance for VS Code Timeline / Local History and JetBrains Local History, with explicit limits on private-store parsing.
 
 ## Quick start
 
