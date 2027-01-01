@@ -50,7 +50,7 @@ Use a minimal reproduction or failing test when practical. Compare the known-goo
 
 ### 3. Select and compare recovery sources
 
-Choose the closest known-good state that matches the intended feature set while preserving valid later work. Compare candidate sources rather than selecting the newest or oldest automatically.
+Choose the closest known-good state that matches the intended feature set while preserving valid later work. Compare candidate sources rather than selecting the newest or oldest automatically. When available, use the helper's `git-compare` command to establish tree differences, ancestry counts, and merge base; use `git-preview` only for specific affected paths and keep previews bounded. These commands are read-only. A candidate's ancestry or changed-file overlap is not a trust score.
 
 For each candidate, record:
 - Source and identifier (commit/hash, timestamp, artifact, or backup).
@@ -150,6 +150,8 @@ The dependency-free helper in `scripts/reconstruct.py` supports:
 - `git-audit --project PATH [--file RELATIVE_PATH]`: read-only Git path history, reflog, and unreachable-object inventory.
 - `git-recover --project PATH [--max-bytes N]`: inventory unreachable blobs, sizes, and historical paths where an unreachable commit provides them.
 - `git-extract --project PATH --oid FULL_OBJECT_ID --output NEW_PATH`: explicitly export one exact blob to a new file outside the repository; refuses overwrite and non-blob objects.
+- `git-compare --project PATH --base REF --candidate REF [--max-files N]`: compare two candidate commit trees, ancestry, and bounded changed paths without checkout.
+- `git-preview --project PATH --ref REF --file RELATIVE_PATH [--max-bytes N]`: preview one bounded UTF-8 text blob from a candidate commit; refuses traversal, symlinks, binary/non-UTF-8 content, and oversized output.
 - `snapshot --project PATH [--output PARENT]`: legacy filtered full-copy snapshot plus SHA-256 manifest, stored outside the project by default.
 - `snapshot-cas --project PATH [--store PARENT] [--file RELATIVE_PATH]...`: content-addressed snapshot; unchanged file contents are deduplicated across snapshots.
 - `restore-cas --project PATH --snapshot SNAPSHOT_ID [--store PARENT] [--file RELATIVE_PATH]...`: dry-run multi-file restore; add `--apply` only after reviewing and obtaining approval. Existing files are backed up externally and detected failures trigger rollback. The output includes a transaction ID.

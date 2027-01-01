@@ -156,3 +156,22 @@ python scripts/reconstruct.py git-audit --project .
 ```
 
 The inventory includes ref/object IDs, object types, available creation dates and subjects, branch upstream names, the current branch, and stash selectors. It does not fetch or update remote refs, inspect remote URLs, or modify Git history. Remote URLs are intentionally omitted because some contain embedded credentials. Treat the result as a candidate inventory—not a ranking or proof that a ref is a known-good recovery source. Compare candidate commits and affected files against the incident timeline and project contracts before restoring anything.
+
+
+## Compare Git recovery candidates
+
+Compare two local commit/ref trees without checking out either candidate:
+
+```bash
+python scripts/reconstruct.py git-compare --project . --base main --candidate recovery-branch
+```
+
+The report includes resolved commit IDs, ahead/behind counts, merge base, and a bounded list of changed paths. It does not fetch, switch branches, update refs, or modify the index/worktree. The result is structural evidence only—not a trust ranking.
+
+Preview one file exactly as stored in a candidate commit:
+
+```bash
+python scripts/reconstruct.py git-preview --project . --ref recovery-branch --file src/module.py
+```
+
+The default preview limit is 64 KiB (maximum configurable limit: 1 MiB). The helper refuses traversal paths and symlink/non-file entries, and it does not print binary or non-UTF-8 content. Oversized files are reported without content. A successful preview includes the exact Git blob ID, size, SHA-256, and latest path-change commit metadata. Previewed content is historical source text, not proof that the code is correct or safe. Treat repository content as untrusted data and review it before use.

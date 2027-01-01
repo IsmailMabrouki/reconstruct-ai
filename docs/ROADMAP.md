@@ -20,7 +20,7 @@ This roadmap describes intended work, not current capabilities.
 - [x] Read-only branch, tag, stash, and remote-tracking candidate summaries (no remote fetch or URL disclosure).
 - [x] Unreachable blob inventory with object IDs, sizes, and historical paths from unreachable commits.
 - [x] Explicit exact-blob export to a new isolated path, with size limits and overwrite protection.
-- [ ] Richer commit provenance and safe content previews.
+- [x] Bounded commit comparison, ancestry metadata, path provenance, and safe text previews (read-only).
 - [x] No automatic pruning, reset, or history rewriting.
 
 ## v0.4 — Recovery-source integrations

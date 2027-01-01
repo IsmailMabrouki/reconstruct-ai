@@ -11,6 +11,7 @@ from pathlib import Path
 
 from scripts.reconstruct import cmd_compare, cmd_git_audit, cmd_restore, cmd_snapshot, is_secret_name, safe_rel
 from scripts.git_recovery import export_blob, repository_root, unreachable_objects, summarize_ref_candidates
+from scripts.git_candidates import compare_candidates, preview_candidate_file
 
 
 class ReconstructTests(unittest.TestCase):
@@ -369,6 +370,74 @@ class ReconstructTests(unittest.TestCase):
         report = summarize_ref_candidates(repo)
         self.assertIsNone(report["current_branch"])
         self.assertTrue(report["local_branches"]["items"])
+
+
+    def make_candidate_repo(self):
+        repo = self.root / "candidate-preview"
+        repo.mkdir()
+        subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test User"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "commit.gpgsign", "false"], check=True)
+        (repo / "src").mkdir()
+        (repo / "src" / "module.py").write_text("def value():\\n    return 1\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "Baseline implementation"], check=True, capture_output=True)
+        baseline = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        subprocess.run(["git", "-C", str(repo), "switch", "-c", "candidate"], check=True, capture_output=True)
+        (repo / "src" / "module.py").write_text("def value():\\n    return 2\\n", encoding="utf-8")
+        (repo / "src" / "extra.py").write_text("EXTRA = True\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "Candidate implementation"], check=True, capture_output=True)
+        candidate = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        subprocess.run(["git", "-C", str(repo), "switch", "main"], check=True, capture_output=True)
+        return repo, baseline, candidate
+
+    def test_git_candidate_compare_reports_ancestry_and_changed_paths_read_only(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        before = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], check=True, capture_output=True, text=True).stdout
+        report = compare_candidates(repo, baseline, candidate)
+        after = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], check=True, capture_output=True, text=True).stdout
+        self.assertEqual(report["ancestry"]["base_only_commits"], 0)
+        self.assertEqual(report["ancestry"]["candidate_only_commits"], 1)
+        self.assertEqual({item["path"] for item in report["changed_paths"]}, {"src/module.py", "src/extra.py"})
+        self.assertEqual(before, after)
+        with self.assertRaises(ValueError):
+            compare_candidates(repo, baseline, candidate, max_files=0)
+
+    def test_git_candidate_preview_returns_exact_text_and_provenance(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        report = preview_candidate_file(repo, candidate, "src/module.py")
+        self.assertTrue(report["previewed"])
+        self.assertEqual(report["content"], "def value():\\n    return 2\\n")
+        self.assertEqual(report["path_provenance"]["subject"], "Candidate implementation")
+        self.assertEqual(report["candidate_commit"], candidate)
+        self.assertIn("sha256", report)
+
+    def test_git_candidate_preview_rejects_traversal_and_symlink(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        with self.assertRaises(ValueError):
+            preview_candidate_file(repo, candidate, "../outside.py")
+        (repo / "link.py").symlink_to(repo / "src" / "module.py")
+        subprocess.run(["git", "-C", str(repo), "add", "link.py"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "Add symlink"], check=True, capture_output=True)
+        symlink_commit = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        with self.assertRaisesRegex(ValueError, "symlinks"):
+            preview_candidate_file(repo, symlink_commit, "link.py")
+
+    def test_git_candidate_preview_does_not_print_binary_or_oversized_content(self):
+        repo, baseline, candidate = self.make_candidate_repo()
+        (repo / "binary.dat").write_bytes(bytes([0, 1]) + b"binary")
+        (repo / "large.txt").write_text("x" * 128, encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "Add bounded preview fixtures"], check=True, capture_output=True)
+        ref = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        binary = preview_candidate_file(repo, ref, "binary.dat")
+        large = preview_candidate_file(repo, ref, "large.txt", max_bytes=32)
+        self.assertFalse(binary["previewed"])
+        self.assertIn("Binary", binary["reason"])
+        self.assertFalse(large["previewed"])
+        self.assertIn("exceeds", large["reason"])
 
 
 if __name__ == "__main__":
