@@ -185,3 +185,16 @@ python scripts/reconstruct.py git-candidates --project . --file src/module.py --
 ```
 
 The command checks local branches, remote-tracking refs, tags, and stashes without fetching. It reports whether the path exists, its exact Git blob ID and size, latest path-change provenance, and whether the blob matches the explicitly supplied known-good ref or differs from the incident ref. Review groups put exact known-good blob matches first, then differing content, identical content, and missing/unsupported paths. This is a review order—not a trust or correctness score. If no known-good ref is supplied, the tool does not invent one. It never prints file contents or changes the repository.
+
+
+### Read-only regression bisect planning
+
+Use `git-bisect-plan` only after the user has identified both boundary states:
+
+```bash
+python scripts/reconstruct.py git-bisect-plan --project /path/to/project --known-good-ref <last-known-good> --known-bad-ref <first-known-bad>
+```
+
+The command verifies that the known-good commit is an ancestor of the known-bad commit, counts the commits in between, and estimates the number of binary-search checks. It does not run `git bisect`, check out commits, create a worktree, modify refs, or execute tests. The estimate is approximate, especially with merge topology, skipped commits, or flaky tests.
+
+Do not treat timestamps or a green build as proof of a known-good boundary. Before any future bisect executor is considered, define a deterministic test command, inspect it for side effects, and obtain explicit approval. Never run project tests, scripts, migrations, or external-service calls automatically during recovery.

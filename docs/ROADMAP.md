@@ -28,7 +28,7 @@ This roadmap describes intended work, not current capabilities.
 - [x] JetBrains Local History discovery and recovery guidance (manual UI workflow; no private-store parser).
 - [ ] Additional agent hook adapters with documented event guarantees.
 - [x] Explainable path-specific Git candidate triage across local/remote-tracking branches, tags, and stashes; optional exact-blob matching to an explicitly supplied known-good ref. Review ordering is not a trust score.
-- [ ] Git bisect-based `find-break` workflow in an isolated worktree.
+- [x] Read-only Git bisect range planning with explicit known-good/known-bad boundaries and bounded commit-count estimates.\n- [ ] Isolated Git bisect execution with explicit test-command approval; no active-working-tree checkout.
 
 ## v0.5 — Project-aware reconstruction
 - Stack-aware validation guidance for Python, Node, JVM, .NET, and mobile projects.

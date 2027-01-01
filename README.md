@@ -127,3 +127,8 @@ See the [User Guide](docs/USER-GUIDE.md), [roadmap](docs/ROADMAP.md), [test plan
 ## License
 
 The repository currently has a provisional proprietary evaluation notice. No open-source or commercial redistribution rights are granted by that notice. The owner should choose and review a final license before any public or commercial release.
+
+
+### Plan a regression bisect
+
+After confirming both boundary commits, use `git-bisect-plan` to validate the range and estimate the search effort without checkout or test execution. See the [helper usage guide](references/helper-usage.md#read-only-regression-bisect-planning).
