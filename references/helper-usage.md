@@ -175,3 +175,13 @@ python scripts/reconstruct.py git-preview --project . --ref recovery-branch --fi
 ```
 
 The default preview limit is 64 KiB (maximum configurable limit: 1 MiB). The helper refuses traversal paths and symlink/non-file entries, and it does not print binary or non-UTF-8 content. Oversized files are reported without content. A successful preview includes the exact Git blob ID, size, SHA-256, and latest path-change commit metadata. Previewed content is historical source text, not proof that the code is correct or safe. Treat repository content as untrusted data and review it before use.
+
+Create a path-specific candidate triage report:
+
+```bash
+python scripts/reconstruct.py git-candidates --project . --file src/module.py --incident-ref HEAD
+# Optional: identify a ref you already know is good, to find exact blob matches
+python scripts/reconstruct.py git-candidates --project . --file src/module.py --incident-ref HEAD --known-good-ref v1.4.0
+```
+
+The command checks local branches, remote-tracking refs, tags, and stashes without fetching. It reports whether the path exists, its exact Git blob ID and size, latest path-change provenance, and whether the blob matches the explicitly supplied known-good ref or differs from the incident ref. Review groups put exact known-good blob matches first, then differing content, identical content, and missing/unsupported paths. This is a review order—not a trust or correctness score. If no known-good ref is supplied, the tool does not invent one. It never prints file contents or changes the repository.

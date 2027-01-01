@@ -21,6 +21,7 @@ It prioritizes exact recovery from trustworthy history, isolates reconstruction 
 - Integration repair across imports, interfaces, schemas, dependencies, and build configuration.
 - Focused and full validation with an evidence/provenance report.
 - Read-only Git recovery audit for path history, reflogs, and unreachable objects.
+- Explainable, path-specific Git candidate triage across local branches, remote-tracking refs, tags, and stashes; optional exact-blob matching to a user-identified known-good ref.
 - Unreachable Git blob inventory with historical path mapping and explicit exact-byte export to a new file outside the repository.
 - External-by-default content-addressed snapshots with SHA-256 manifests and a configurable backup root; unchanged file contents are deduplicated across checkpoints.
 - Claude Code pre-tool checkpoints before file edits and Bash commands, including terminal-driven changes, using the incremental content store.
@@ -61,6 +62,9 @@ python scripts/reconstruct.py compare --project . --snapshot PATH_TO_SNAPSHOT
 
 # Audit Git history, reflogs, and unreachable objects without changing the repo
 python scripts/reconstruct.py git-audit --project . --file src/module.py
+
+# Triage candidate versions of one affected file (review groups are not trust scores)
+python scripts/reconstruct.py git-candidates --project . --file src/module.py --incident-ref HEAD
 
 # Inventory unreachable Git blobs and their historical paths
 python scripts/reconstruct.py git-recover --project .

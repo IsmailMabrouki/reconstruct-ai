@@ -27,7 +27,7 @@ This roadmap describes intended work, not current capabilities.
 - [x] VS Code Timeline / Local History discovery and recovery guidance (manual UI workflow; no private-store parser).
 - [x] JetBrains Local History discovery and recovery guidance (manual UI workflow; no private-store parser).
 - [ ] Additional agent hook adapters with documented event guarantees.
-- [ ] Plain-language ranked recovery candidates.
+- [x] Explainable path-specific Git candidate triage across local/remote-tracking branches, tags, and stashes; optional exact-blob matching to an explicitly supplied known-good ref. Review ordering is not a trust score.
 - [ ] Git bisect-based `find-break` workflow in an isolated worktree.
 
 ## v0.5 — Project-aware reconstruction

@@ -40,10 +40,13 @@ python scripts/reconstruct.py restore-cas --project . --snapshot SNAPSHOT_ID  # 
 python scripts/reconstruct.py snapshot --project . --output ../reconstruct-snapshots
 python scripts/reconstruct.py compare --project . --snapshot ../reconstruct-snapshots/snapshot-TIMESTAMP
 python scripts/reconstruct.py git-audit --project . --file src/module.py
+python scripts/reconstruct.py git-candidates --project . --file src/module.py --incident-ref HEAD
 python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py
 # Only after reviewing the dry-run and approving:
 python scripts/reconstruct.py restore --project . --snapshot PATH_TO_SNAPSHOT --file src/module.py --apply
 ```
+
+For a path-specific shortlist across local branches, remote-tracking refs, tags, and stashes, use `git-candidates`. You can optionally pass `--known-good-ref` when you have already identified a known-good commit/tag. Its review groups are explainable evidence cues, not a trust score; inspect diffs and validate behavior before selecting any candidate. See [helper usage](../references/helper-usage.md#compare-git-recovery-candidates).
 
 ## Automatic protection before AI edits
 
