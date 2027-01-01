@@ -224,7 +224,7 @@ def summarize_ref_candidates(project: str | Path, *, max_refs: int = 500, max_st
             "show", "-s", "--date=iso-strict",
             "--format=%H%x09%ad%x09%s", oid,
         ]).strip()
-        fields = metadata.split("\\t", 2)
+        fields = metadata.split("\t", 2)
         if len(fields) != 3:
             continue
         object_id, created, subject = fields
