@@ -167,3 +167,178 @@ def preview_candidate_file(project: str | Path, candidate_ref: str, file_path: s
         "interpretation": "This is exact content stored in the selected Git commit. It is not proof that the implementation is correct or safe.",
         "safety": "Read-only preview; no checkout or working-tree write was performed.",
     }
+
+
+def _candidate_blob(root: Path, commit: str, relative: str):
+    """Return safe tree metadata for one literal path, without reading blob contents."""
+    raw = _run(root, ["--literal-pathspecs", "ls-tree", "-z", commit, "--", relative], binary=True)
+    records = [record for record in raw.split(b"\\x00") if record]
+    if not records:
+        return None
+    if len(records) != 1:
+        raise ValueError("Git returned multiple tree entries for the requested path.")
+    metadata, separator, raw_path = records[0].partition(b"\\t")
+    fields = metadata.decode("ascii", "replace").split()
+    if not separator or os.fsdecode(raw_path) != relative or len(fields) != 3:
+        raise ValueError("Git returned an unexpected tree entry for the requested path.")
+    mode, kind, oid = fields
+    if kind != "blob":
+        return {"available": False, "reason": "Path is not a regular file blob.", "object_id": oid}
+    if mode == "120000":
+        return {"available": False, "reason": "Candidate path is a symlink; content comparison is refused.", "object_id": oid}
+    size_text = _run(root, ["cat-file", "-s", oid]).strip()
+    if not size_text.isdigit():
+        raise ValueError("Git returned an invalid candidate blob size.")
+    return {"available": True, "object_id": oid, "size_bytes": int(size_text)}
+
+
+def _path_provenance(root: Path, commit: str, relative: str):
+    raw = _run(root, [
+        "--literal-pathspecs", "log", "-1",
+        "--format=%H%x09%an%x09%aI%x09%s", commit, "--", relative,
+    ]).strip()
+    fields = raw.split("\\t", 3)
+    if len(fields) != 4:
+        return None
+    return {
+        "last_change_commit": fields[0],
+        "author": fields[1],
+        "authored_at": fields[2],
+        "subject": fields[3],
+    }
+
+
+def assess_git_candidates(
+    project: str | Path,
+    file_path: str,
+    incident_ref: str,
+    *,
+    known_good_ref: str | None = None,
+    max_candidates: int = 200,
+) -> dict:
+    """Create an explainable, path-specific Git candidate triage list.
+
+    The ordering is a review-priority heuristic, never a correctness or trust score.
+    No refs, index, worktree, or remote state are modified.
+    """
+    try:
+        from reconstruct import safe_rel
+    except ModuleNotFoundError:
+        from scripts.reconstruct import safe_rel
+    try:
+        from git_recovery import summarize_ref_candidates
+    except ModuleNotFoundError:
+        from scripts.git_recovery import summarize_ref_candidates
+
+    if isinstance(max_candidates, bool) or not isinstance(max_candidates, int) or not 1 <= max_candidates <= 1000:
+        raise ValueError("max_candidates must be between 1 and 1000.")
+    relative = safe_rel(file_path).as_posix()
+    root = Path(_run(Path(project).expanduser().resolve(), ["rev-parse", "--show-toplevel"]).strip()).resolve()
+    incident = _commit(root, incident_ref)
+    known_good = _commit(root, known_good_ref) if known_good_ref else None
+    incident_entry = _candidate_blob(root, incident, relative)
+    known_good_entry = _candidate_blob(root, known_good, relative) if known_good else None
+    if known_good and not known_good_entry:
+        raise ValueError("The requested file does not exist in the supplied known-good ref.")
+    if known_good_entry and not known_good_entry.get("available"):
+        raise ValueError("The supplied known-good ref does not contain a regular file at this path.")
+
+    inventory = summarize_ref_candidates(root)
+    sources = []
+    for source_type, key in (
+        ("local_branch", "local_branches"),
+        ("remote_tracking_branch", "remote_tracking_branches"),
+        ("tag", "tags"),
+    ):
+        for item in inventory[key]["items"]:
+            sources.append({
+                "source_type": source_type,
+                "ref": item["ref"],
+                "created_at": item.get("created_at"),
+                "subject": item.get("subject"),
+            })
+    for item in inventory["stashes"]["items"]:
+        sources.append({
+            "source_type": "stash",
+            "ref": item["selector"],
+            "created_at": item.get("created_at"),
+            "subject": item.get("subject"),
+        })
+    if inventory.get("current_branch") is None:
+        sources.append({"source_type": "detached_head", "ref": "HEAD", "created_at": None, "subject": None})
+
+    candidates = []
+    seen = set()
+    selected_sources = sources[:max_candidates]
+    for source in selected_sources:
+        commit = _commit(root, source["ref"])
+        identity = (source["source_type"], commit)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        entry = _candidate_blob(root, commit, relative)
+        available = bool(entry and entry.get("available"))
+        blob_id = entry.get("object_id") if entry else None
+        matches_known_good = bool(known_good_entry and available and blob_id == known_good_entry["object_id"])
+        differs_from_incident = bool(available and (
+            not incident_entry or not incident_entry.get("available")
+            or blob_id != incident_entry["object_id"]
+        ))
+        if matches_known_good:
+            group, rationale = 1, "Exact Git blob match to the user-supplied known-good ref."
+        elif available and differs_from_incident:
+            group, rationale = 2, "Contains different file content from the incident ref; inspect the diff and behavior."
+        elif available:
+            group, rationale = 3, "Contains the same file blob as the incident ref; unlikely to recover this file's regression."
+        else:
+            group, rationale = 4, (entry or {}).get("reason", "The path is absent from this candidate.")
+        candidates.append({
+            **source,
+            "commit": commit,
+            "path_available": available,
+            "blob_object_id": blob_id,
+            "size_bytes": entry.get("size_bytes") if available else None,
+            "matches_known_good_blob": matches_known_good,
+            "differs_from_incident_blob": differs_from_incident,
+            "path_provenance": _path_provenance(root, commit, relative) if available else None,
+            "review_group": group,
+            "review_reason": rationale,
+        })
+
+    candidates.sort(key=lambda item: (
+        item["review_group"],
+        item["source_type"],
+        item["ref"],
+        item["commit"],
+    ))
+    for index, candidate in enumerate(candidates, 1):
+        candidate["review_order"] = index
+
+    return {
+        "mode": "READ_ONLY_GIT_CANDIDATE_TRIAGE",
+        "repository": str(root),
+        "path": relative,
+        "incident": {
+            "ref": incident_ref,
+            "commit": incident,
+            "blob_object_id": incident_entry.get("object_id") if incident_entry else None,
+            "path_available": bool(incident_entry and incident_entry.get("available")),
+        },
+        "known_good": ({
+            "ref": known_good_ref,
+            "commit": known_good,
+            "blob_object_id": known_good_entry["object_id"],
+        } if known_good_entry else None),
+        "candidate_count": len(candidates),
+        "ranked_candidates": candidates,
+        "inventory_truncated": any(
+            inventory[key]["truncated"] for key in ("local_branches", "remote_tracking_branches", "tags")
+        ) or inventory["stashes"]["truncated"] or len(sources) > max_candidates,
+        "ordering_policy": (
+            "Review grouping only: exact blob matches to an explicitly supplied known-good ref first, "
+            "then files differing from the incident blob, then identical blobs, then missing/unsupported paths. "
+            "This is not a trust, correctness, or safety score. Ref presence, timestamps, branch type, and "
+            "blob identity do not prove intended behavior."
+        ),
+        "safety": "Read-only Git queries only; no fetch, checkout, ref/index/worktree write, or file-content export.",
+    }
