@@ -427,7 +427,7 @@ class ReconstructTests(unittest.TestCase):
 
     def test_git_candidate_preview_does_not_print_binary_or_oversized_content(self):
         repo, baseline, candidate = self.make_candidate_repo()
-        (repo / "binary.dat").write_bytes(b"\\x00\\x01binary")
+        (repo / "binary.dat").write_bytes(bytes([0, 1]) + b"binary")
         (repo / "large.txt").write_text("x" * 128, encoding="utf-8")
         subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
         subprocess.run(["git", "-C", str(repo), "commit", "-m", "Add bounded preview fixtures"], check=True, capture_output=True)
