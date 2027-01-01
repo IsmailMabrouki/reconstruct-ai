@@ -356,5 +356,20 @@ class ReconstructTests(unittest.TestCase):
             summarize_ref_candidates(repo, max_stashes=True)
 
 
+    def test_git_ref_candidate_inventory_handles_detached_head(self):
+        repo = self.root / "detached-inventory"
+        repo.mkdir()
+        (repo / "README.md").write_text("base\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test User"], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "Baseline"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "checkout", "--detach"], check=True, capture_output=True)
+        report = summarize_ref_candidates(repo)
+        self.assertIsNone(report["current_branch"])
+        self.assertTrue(report["local_branches"]["items"])
+
+
 if __name__ == "__main__":
     unittest.main()
